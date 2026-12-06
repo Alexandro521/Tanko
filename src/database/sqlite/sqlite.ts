@@ -107,7 +107,7 @@ export class SqliteDB{
               }
           }
       }
-     //   try {
+        try {
             if (this._getTableInfo('patches')) {
                 const patchesURL = new URL('./patches', import.meta.url)
                 const patchesFs = fs.readdirSync(patchesURL)
@@ -130,11 +130,11 @@ export class SqliteDB{
                     'error'
                 )
             }
-       /* }catch(e){
+        }catch(e){
             if(e instanceof Error){
                 Notify.pushMessage(e.message, 'Database Init', 'error')
             }
-        }*/
+        }
     }
     _getTableInfo(tableName: string) {
       const statement = this.database
