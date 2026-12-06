@@ -608,7 +608,7 @@ export const addToUserListPrompt = async (mangainfo: MangaInfo) => {
         }
         const listData = <UserlistsTable> listTarget.target 
         if(!UserLists.has(listData.id, mangainfo.src)){
-            UserLists.addToList(listData.id, mangainfo)
+            UserLists.addToList(listData.id, mangainfo, instance.settings.provider.name)
             Notify.pushMessage(`${mangainfo.title} added to list ${listData.name}`,'', 'event')
         }else{
             Notify.pushMessage('this entry already exists', listData.name, 'error')

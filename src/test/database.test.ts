@@ -28,7 +28,7 @@ const historyRegist: HistoryObject2 = {
 }
 describe('Database Basic test', () => {
   test('insertOnMangaInfo', () => {
-    const result = db.insertOnMangaInfo(mangaInfo)
+    const result = db.insertOnMangaInfo(mangaInfo, 'mangadex')
     expect(result.changes).toBe(1)
     expect(db.exists('mangainfo', `id = '${mangaInfo.src}'`).has).toBe(1)
   })
@@ -65,10 +65,11 @@ describe('Database Basic test', () => {
       status: 'completed',
       anilist_id: mangaInfo.anilistId ?? 0,
       mal_id: mangaInfo.malId ?? 0,
-      create_at: '2024-01-01'
+      create_at: '2024-01-01',
+      provider: 'mangadex'
     }
     const result = db.updateMangaInfo(updatedMangaInfo)
-    expect(result.changes).toBe(1)
+    expect(result?.changes).toBe(1)
     const updatedRecord = db.getMangaInfo().find(m => m.id === mangaInfo.src)
     expect(updatedRecord?.title).toBe('updated manga test')
     expect(updatedRecord?.status).toBe('completed')

@@ -51,9 +51,9 @@ export class UserLists {
     static exists(listId: number){
         return DB.exists('userlists', `id=${listId}`).has
     }
-    static addToList(listId: number, mangaInfo: MangaInfo ){
+    static addToList(listId: number, mangaInfo: MangaInfo, provider: string){
         if(!(DB.exists('mangainfo', `id = '${mangaInfo.src}'`)).has){
-            DB.insertOnMangaInfo(mangaInfo)
+            DB.insertOnMangaInfo(mangaInfo, provider)
         }
         if(!this.has(listId, mangaInfo.src)){
             DB.addToUserList(listId, mangaInfo.src, 'manga')
