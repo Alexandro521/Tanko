@@ -5,6 +5,7 @@ import { Downloader } from "../functions/downloader.ts";
 import { dowloadProgress } from "./indicators.ts";
 import { DOWNLOADS_DEFAULT_DIR } from "../const.ts";
 import { sortChapterList, extractChapterSrcByLang,  } from "../utils.ts";
+import ansi from 'ansi-escapes'
 import fs from 'fs'
 import ora from 'ora'
 import constants from "constants";
@@ -127,6 +128,7 @@ program.command('chapter')
         const dw = Downloader.getInstance()
         for(let i = 0; i < translatedChapters.length; i++){
             try{
+                process.stdout.write(ansi.cursorSavePosition)
                 const chapter = translatedChapters[i]
                 const pages = await provider.getChapterPages(chapter.target.id)
                 dowloadProgress(dw, mangaInfo.title, chapter.target.title, pages.length)
@@ -138,6 +140,8 @@ program.command('chapter')
                     pages: pages
                 }, false, provider.customHeaders, outputPath)
                 await dw.free()
+                process.stdout.write(ansi.cursorRestorePosition + ansi.eraseDown)
+                process.stdout.write(`Downloaded ${chapter.target.title} ${i+1}/${translatedChapters.length}\n`)
             }catch(e){
                 if(e instanceof Error){
                     console.error(e.message)

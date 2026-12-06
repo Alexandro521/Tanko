@@ -3,6 +3,7 @@ import ansi from 'ansi-escapes'
 import { stdout } from "node:process";
 import { Notify } from "../functions/notify.ts";
 import type { Downloader } from "../functions/downloader.ts";
+import chalk from "chalk";
 
 export function dowloadProgress (downloader: Downloader, mangaTitle: string, chapterTitle:  string, pagesLength: number){
 let reicevedCounter = 0
@@ -69,9 +70,9 @@ const drawInterval = setInterval(()=>{
 
     const lines = [
         ' Downloading - ' + mangaTitle + ' '+ chapterTitle ,
-        progressBar({...progressBarOptions, progress: progress.fetch }),
-        progressBar({...progressBarOptions, progress: progress.process}),
-        progressBar({...progressBarOptions, progress: progress.done}),
+        progressBar({...progressBarOptions, progress: progress.fetch, postfix: ' ࢈ Received '+ chalk.dim(reicevedCounter)}),
+        progressBar({...progressBarOptions, progress: progress.process, postfix: ' ࢈ Processed '+ chalk.dim(processedCounter)}),
+        progressBar({...progressBarOptions, progress: progress.done, postfix: ' ࢈ Done '+ chalk.dim(doneCounter)}),
         timeString + 
         ` ࢈ Downloaded ${(reicevedAc/1024/1024).toFixed(1)}MB ࢈ ` +
         `Received ${reicevedCounter} ࢈ ` +
