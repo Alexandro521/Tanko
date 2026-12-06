@@ -12,6 +12,7 @@ export interface MangaInfoTable {
     title: string,
     status: string,
     anilist_id: number,
+    provider: string,
     mal_id: number,
     create_at: DateString
 }
