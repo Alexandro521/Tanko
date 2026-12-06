@@ -1,13 +1,15 @@
-import { mangaServerRegister, type Client } from "../servers/port.js";
-import type { Settings, MangaProvider, ProviderConfInterface, ServerName, TrackerInterface, TrackerNames } from "../types/types.js";
+import { mangaServerRegister, type Client } from "../servers/port.ts";
+import type { Settings, MangaProvider, ProviderConfInterface, ServerName, TrackerInterface, TrackerNames } from "../types/types.ts";
+import type { Browser,  BrowserContext, Page} from 'playwright'
+import { BROWSER_CONTEXT_OPTIONS, BROWSER_STORAGE_FILE, CONFIG_FILE_PATH, DOWNLOADS_DEFAULT_DIR, LAUNCH_OPTIONS } from "../const.ts";
 import fs from "fs";
+import { LANGUAGE_REGISTER, type LanguageInterface, type AvalibleLanguageInterface } from "./lang.ts";
 import fsPromise from "fs/promises";
-import { type Browser, type BrowserContext, firefox, chromium , webkit , type Page } from "playwright";
-import { BROWSER_CONTEXT_OPTIONS, BROWSER_STORAGE_FILE, CONFIG_FILE_PATH, DOWNLOADS_DEFAULT_DIR, LAUNCH_OPTIONS } from "../const.js";
-import { LANGUAGE_REGISTER, type LanguageInterface, type AvalibleLanguageInterface } from "./lang.js";
 import EventEmitter from "events";
-import { Notify } from "./notify.js";
-import { AniList } from "../trackers/anilist.js";
+import { Notify } from "./notify.ts";
+import { AniList } from "../trackers/anilist.ts";
+import ora from "ora";
+const loader = ora()
 
 type ConfigurationEvents = {
     'updateprovider': [provider: MangaProvider]
@@ -38,6 +40,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         preferedLanguageISO: 'any',
         history_maxSize: 256,
         history_filterByProvider: true,
+        history_groupByManga: true,
         image_maxCacheLength: 24,
         image_maxCacheByteLength: 64 * 1024,
         search_deepSearch: false,
@@ -58,8 +61,28 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         super()
         this.conf_browser = new BrowserConfiguration(this)
         this.conf_session = new SessionConfiguration(this)
-        this.conf_language = LANGUAGE_REGISTER['en']
         this.conf_provider = new ProviderConfiguration(this, this.conf_browser, this.conf_language)
+        LANGUAGE_REGISTER['en']().then(lang => this.conf_language = lang)
+        this.on('browserinit', async () => {
+            if (loader.isSpinning) loader.stop()
+            const lang = await this.getLanguageInterface()
+            loader.start(lang.loading_states.browser_init)
+        })
+        this.on('browserload', () => {
+            loader.stop()
+        })
+        this.on('browserclosing', async () => {
+            const lang = await this.getLanguageInterface()
+            if (loader.isSpinning) loader.stop
+            loader.start(lang.loading_states.browser_close)
+        })
+        this.on('browserclose', () => {
+            loader.stop()
+        })
+        this.on('error', (e) => {
+            loader.stop()
+            Notify.pushError(e)
+        })
     }
     static async getInstance() {
         if (!this.confInstance) {
@@ -69,7 +92,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         return this.confInstance
     }
     async setLanguage(newLang: AvalibleLanguageInterface) {
-        this.conf_language = LANGUAGE_REGISTER[newLang] ?? LANGUAGE_REGISTER['en']
+        this.conf_language = await LANGUAGE_REGISTER[newLang]() ?? LANGUAGE_REGISTER['en']()
         this.conf_provider.langInterface = this.conf_language
         this.settings.languageISO = this.conf_language.meta.lang
         this.emit('updatelanguage', this.conf_language)
@@ -88,6 +111,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
                     preferedLanguageISO: settings?.preferedLanguageISO ?? self.preferedLanguageISO,
                     history_maxSize: settings?.history_maxSize ?? self.history_maxSize,
                     history_filterByProvider: settings?.history_filterByProvider ?? self.history_filterByProvider,
+                    history_groupByManga: settings?.history_groupByManga ?? self.history_groupByManga,
                     image_maxCacheByteLength: Number(settings?.image_maxCacheByteLength) ?? self.image_maxCacheByteLength,
                     image_maxCacheLength:  settings?.image_maxCacheLength ?? self.image_maxCacheLength,
                     tanko_isFirstRun: settings?.tanko_isFirstRun ?? self.tanko_isFirstRun,
@@ -116,7 +140,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         try {
             await fsPromise.writeFile( CONFIG_FILE_PATH, JSON.stringify(this.settings, null, '\t'))
             this.emit('store', this.settings, CONFIG_FILE_PATH)
-        } 
+        }
         catch (err) {
             if(err instanceof Error){
                 this.emit('error', err)
@@ -145,7 +169,7 @@ class ProviderConfiguration {
     parent!: Configuration
     langInterface!:LanguageInterface
     constructor(parent: Configuration, browser: BrowserConfiguration, langInterface: LanguageInterface){
-        this.browser = browser 
+        this.browser = browser
         this.settings = mangaServerRegister[0]
         this.langInterface =  langInterface
         this.parent = parent
@@ -173,17 +197,17 @@ class ProviderConfiguration {
                     mainPage = await this.browser.newPage()
                 }
                 if(mainPage)
-                    this.provider = provider.client(mainPage)
+                    this.provider = await provider.client(mainPage)
                 }
             else {
                 //@ts-ignore
-                this.provider = provider.client(undefined)
+                this.provider = await provider.client(undefined)
             }
             this.parent.settings.provider = this.settings
             this.parent.emit('updateprovider', this.provider)
         } catch (e) {
             if (e instanceof Error) {
-               Notify.pushError(e)
+                Notify.pushError(e)
             }
         }
     }
@@ -229,7 +253,7 @@ class SessionConfiguration{
         }
         if(trackerName) {
             await trackerLogin(trackerName)
-            return   
+            return
         }
         await Promise.all(
             Object.values(this.trackerInterface).map(
@@ -271,6 +295,8 @@ class BrowserConfiguration {
         this.parent = parent
     }
     async init(): Promise<boolean> {
+        const playwright = await import('playwright')
+        const { firefox, chromium , webkit } = playwright;
         return new Promise(async (resolve, reject) => {
             try {
                 this.parent.emit('browserinit')
@@ -293,7 +319,7 @@ class BrowserConfiguration {
                             ...BROWSER_CONTEXT_OPTIONS,
                             baseURL: 'leercapitulo.org'
                         }
-                    
+
                     )
                     this.browser = browser
                     this.context = browserContext
@@ -414,4 +440,3 @@ class BrowserConfiguration {
         return this.mainPage ?? undefined
     }
 }
-

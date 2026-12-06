@@ -4,7 +4,7 @@ import ansi from 'ansi-escapes'
 import { EventEmitter } from "node:events";
 import chalk from "chalk";
 import supportsHyperlinks from "supports-hyperlinks";
-import { ISSUES_REPO } from "../const.js";
+import { ISSUES_REPO } from "../const.ts";
 type Colors = Options['borderColor']
 
 export enum NotifyType {
@@ -14,7 +14,7 @@ export enum NotifyType {
     update = 2321,
     event = 1341
 }
-
+type NotifyTypeUnion = keyof typeof NotifyType
 export interface NotifyProps {
     type: NotifyType,
     title: string,
@@ -131,14 +131,12 @@ export class Notify extends EventEmitter{
         const box = this.getf()
         if(!box) return
         const quitText = chalk.bgGray(' ^Q ') + 'quit ' + `${this.stackIndex > 1 ?['⏺', this.stackIndex, 'Left'].join(' ') : ''}`
-
-        process.stdout.write('\x1B[0J'+ box?.strBox)
+        process.stdout.write(box?.strBox)
         process.stdout.write(
-            ansi.cursorSavePosition + '\r' +
+            '\r' +
             ansi.cursorUp(1) + 
             ansi.cursorForward(Math.abs(box.width - quitText.length -2)) +
             quitText +
-            ansi.cursorRestorePosition +
             ansi.cursorUp(box.height -1)
         )
     } 
@@ -147,19 +145,18 @@ export class Notify extends EventEmitter{
     }
     static pushError(err: Error) {
         const notify = Notify.getInstace()
-        if (err instanceof Error) {
-            const props: NotifyProps = {
-                type: NotifyType.error,
-                message: err.message,
-                title: err.name,
-            }
-            notify.push(props)
+        const props: NotifyProps = {
+            type: NotifyType.error,
+            message: err.message,
+            title: err.name,
         }
+        notify.push(props)
     }
-    static pushMessage(message: string, title = '') {
+    static pushMessage(message: string, title = '', type:NotifyTypeUnion = 'message') {
+        const ntype = NotifyType[type]
         const notify = Notify.getInstace()
             const props: NotifyProps = {
-                type: NotifyType.message,
+                type: ntype,
                 message,
                 title,
             }

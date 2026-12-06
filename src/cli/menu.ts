@@ -1,98 +1,109 @@
 import ora from "ora";
 import prompts, {type Choice } from "@alex_521/prompts";
-import { Downloader } from "../functions/downloader.js";
-import { History } from "../functions/history.js";
-import { terminalReader } from "./reader.js";
+import { terminalReader } from "./reader.ts";
+import { SqliteDB } from "../database/sqlite/sqlite.ts";
 import type {
   Chapter,
   DownloadProps,
+  HistoryObject2,
   MangaInfo,
   MangaProvider,
+  ServerName,
   Translations,
-} from "../types/types.js";
-import { DownloadFormat, SignalsCodes} from "../types/enum.js";
+} from "../types/types.ts";
+import { DownloadFormat, SignalsCodes} from "../types/enum.ts";
 import {
-  askChapterLang,
-  basicChapterOptions,
+  addToUserListPrompt,
+  createUserListPropmt,
   downloadFormatOptions,
-  chapterListPrompt,
-  historyChapterOptions,
+  historyOptionsPropmts,
   historySectionPrompt,
   lastedSectionPrompt,
+  listRecordSelectOptions,
   mainPrompt,
   popularMangaSelectOptions,
   popularSectionPrompt,
   searchPrompt,
   searchResultPrompt,
+  UserlistConfigPrompt,
+  UserListEntriesPrompt,
+  UserListPropmt,
   voidPrompt,
-} from "./prompts.js";
-import { configurationTui } from "./configuration.js";
-import { Configuration } from "../functions/configuration.js";
-import type { LangIso, LanguageInterface } from "../functions/lang.ts";
-import { extractTitleByLang, getTimeSkip } from "../utils.js";
-import { Notify, NotifyType } from "../functions/notify.js";
-import { LocalTracker, type LocalTrackerProps } from "../trackers/local.js";
+} from "./prompts.ts";
+import { ChapterSelect, type ChaperSelectOnSelectType } from "./components/chapterList.ts";
+import { Configuration } from "../functions/configuration.ts";
+import type { LanguageInterface, LanguageErrorMessages, LanguageLoadingStates, LanguageGenericsWords} from "../functions/lang.ts";
+import { timeSkipFormater, extractChapterSrcByLang } from "../utils.ts";
+import { Notify, NotifyType } from "../functions/notify.ts";
+import ansi from 'ansi-escapes'
 import chalk from "chalk";
+import { DOWNLOADS_DEFAULT_DIR, GLOBAL_STORAGE } from "../const.ts";
+import type { ListRecord, ReadHistoryObject, UserlistsTable } from "../types/database.js";
+import { UserLists } from "../functions/userlists.ts";
+import { dowloadProgress } from "./indicators.ts";
+import { stdout } from "node:process";
+//import { TimeTracker } from "../trackers/local.ts";
 
+const DB = await SqliteDB.getInstance()
+//const TIME_TRACKER = TimeTracker.getInstance()
+//TIME_TRACKER.track('session', 'global', {})
 
-const loading = ora();
-const localTracker = LocalTracker.getInstance()
-let err_messages: LanguageInterface['err_messages'],
-loading_states: LanguageInterface['loading_states'],
-lang: LanguageInterface,
-generics_words: LanguageInterface['generics_words']
+const LOADER = ora();
+const CONF = await Configuration.getInstance()
 
-const notifyInstance = Notify.getInstace()
+let 
+i18nErrors: LanguageErrorMessages,
+i18nLoadings: LanguageLoadingStates,
+i18nGenerics: LanguageGenericsWords,
+i18nLanguage: LanguageInterface
 
-function pushError(e: any) {
-  if (loading.isSpinning)
-    loading.stop()
-  if (e instanceof Error) {
-    notifyInstance.push({
-      title: e.name,
-      message: e.message,
-      type: NotifyType.error,
-    })
-  }
+const setI18n = (language: LanguageInterface) => {
+  i18nLanguage = language
+  i18nLoadings = language.loading_states
+  i18nErrors   = language.err_messages
+  i18nGenerics = language.generics_words
 }
 
-export async function main(confInstance: Configuration) {
-  let SERVER = confInstance.conf_provider.provider
-  lang = await confInstance.getLanguageInterface()
-  loading_states = lang.loading_states
-  err_messages = lang.err_messages
-  generics_words = lang.generics_words
-  confInstance.on('updateprovider', (e)=> SERVER = e)
-  confInstance.on('updatelanguage', (e)=> {
-    lang = e
-    err_messages = lang.err_messages;
-    loading_states = lang.loading_states;
-    generics_words = lang.generics_words
-  })
+const pushError = (e: any) => {
+  if (LOADER.isSpinning)
+    LOADER.stop()
+  Notify.pushError(e)
+}
+
+export async function main() {
+  setI18n( await CONF.getLanguageInterface() )
+  let mangaProvider = CONF.conf_provider.provider
+  CONF.on('updateprovider', (e) => mangaProvider = e)
+  CONF.on('updatelanguage', setI18n)
   try {
-    while (true) {
+    let mainLoop = true
+    while (mainLoop) {
       const main = await prompts(mainPrompt());
-      if (!main?.target) break;
+      if (!main?.target || main.target === SignalsCodes.exit){
+        break
+      }
       switch (main.target) {
         case SignalsCodes.search_section:
-          await search(SERVER);
+          await sectionSearch(mangaProvider);
           break;
         case SignalsCodes.history_section:
-          await history(SERVER);
+          await sectionHistory(mangaProvider);
           break;
         case SignalsCodes.popular_section:
-          await populars(SERVER);
+          await sectionPopulars(mangaProvider);
           break;
-        case SignalsCodes.configuration_section:
+        case SignalsCodes.user_list_section:
+          await userListSection()
+          break;
+        case SignalsCodes.configuration_section: 
+        {
+          const { configurationTui }= await import("./configuration.ts");
           await configurationTui();
           break;
+        }
         case SignalsCodes.lasted_section:
-          await lastedSection(SERVER);
+          await sectionLastest(mangaProvider);
           break;
-        case SignalsCodes.exit:
-          await confInstance.store()
-          await confInstance.conf_browser.close();
-          process.exit(0);
       }
     }
   } catch (e) {
@@ -100,199 +111,179 @@ export async function main(confInstance: Configuration) {
   }
 }
 
-async function search(server: MangaProvider) {
+async function sectionSearch(server: MangaProvider) {
   try {
-    
     while (true) {
-      const searchQuery = await prompts(searchPrompt());
-      if (!searchQuery?.query) break;
-      loading.start(`${loading_states.searching} ${searchQuery.query}...`);
-      const results = await server.search(searchQuery.query);
-      //
+      const search = await prompts(searchPrompt());
+      if (!search?.query) break;
+      LOADER.start(`${i18nLoadings.searching} ${search.query}...`);
+      const results = await server.search(search.query);
+
       if (!results || results.length < 1) {
-        if (loading.isSpinning) loading.fail(err_messages.no_results.msg);
+        if (LOADER.isSpinning) 
+          LOADER.fail(i18nErrors.no_results.msg);
         continue;
-      } else if (loading.isSpinning) loading.stop();
-    
-      let memoryChoicePosition = 0;
-      const choices = results.map(
-        (res, i): Choice => ({ title: res.title, value: String(i) }),
-      );
-      while (true) {
-        const targetIndex = await prompts(
-          searchResultPrompt(choices, memoryChoicePosition),
-        );
-        if (!targetIndex?.target) {
-          
-          break;
-        }
-        memoryChoicePosition = Number(targetIndex.target);
-        const targetResult = results[Number(targetIndex.target)];
+      } else if (LOADER.isSpinning) 
+        LOADER.stop();
 
-        await loadMangaChapter(server, targetResult);
-        
-      }
-    }
-  } catch (e) {
-    pushError(e)
-  }
-}
+      let memoizedLastChoice = 0;
 
-async function loadMangaChapter(
-  server: MangaProvider,
-  mangaInfo: MangaInfo,
-  chaptersMemory: Chapter[] | null = null,
-) {
-  try {
-
-    loading.start(`${loading_states.loading_chapters}...`);
-    const chapterList = chaptersMemory ?? await server.getChapterList(mangaInfo.src)
-
-    if(!chapterList ||chapterList.length < 0) {
-      loading.fail(err_messages.chapter_loading.msg);
-      return;
-    } else if(loading.isSpinning) loading.stop();
-
-    const chaptersCount = Math.max(chapterList[0].number, chapterList[chapterList.length -1].number, chapterList.length)
-    const localTrackerProps: LocalTrackerProps = {
-      chapterCount: chaptersCount,
-      chapterIndex: 0,
-      mangaId: mangaInfo.src
-    }
-
-    if(!(await localTracker.exists(localTrackerProps))){
-      await localTracker.regist(localTrackerProps)
-    }
-    let trackData = await localTracker.getStats(localTrackerProps)
-
-    if (trackData.chapterCount < chapterList.length) {
-      await localTracker.update(localTrackerProps)
-    }
-
-    let indexOfLastChoice = 0;
-    while (true) {
-      trackData = await localTracker.getStats(localTrackerProps)
-
-      const choices: Choice[] = chapterList.map((e, i) => {
-        let title = extractTitleByLang(e, lang.meta.lang as Translations)
-        if(trackData.readingMap.has(e.number)){
-          title +=' ⏺ '+ chalk.dim(chalk.green('Read'))
-        }
-        return {
-          title,
-          value: String(i),
-        };
-      });
-      const readProgress = ((trackData.reading*100)/trackData.chapterCount).toFixed(1)
-      const chapterIndex = await prompts(
-        chapterListPrompt(mangaInfo.title, indexOfLastChoice, choices, `⏺ ${generics_words.progress}: ${readProgress}%`)
-      );
-      if (!chapterIndex.target) {
-        break;
-      }
-      indexOfLastChoice = Number(chapterIndex.target);
-      const targetChapter = chapterList[Number(chapterIndex.target)];
-      let targetLang: LangIso;
-      if ((targetLang = await askChapterLang(targetChapter)) === null) {
-        continue;
-      }
-      const options = await prompts(basicChapterOptions());
-
-      if (!options.target) {
-        continue;
-      }
-      if (options.target === SignalsCodes.read_chapter) {
-        await terminalReader(
-          mangaInfo,
-          chapterList,
-          Number(chapterIndex.target),
-          targetLang,
-        );
-      } else if (options.target === SignalsCodes.download_chapter) {
-        loading.start(loading_states.downloading_chapter)
-        const target = targetChapter.translations[targetLang]
-        const pages = await server.getChapterPages(target?.id as string)
-        loading.stop()
-        if(pages)
-          await downloadSection(
-          mangaInfo,
-          chapterList,
-          Number(chapterIndex.target),
-          targetLang,
-          server,
-        )
-      }
-    }
-  } catch (e) {
-    pushError(e)
-  }
-}
-
-async function history(provider: MangaProvider) {
-  try {
-    const conf = await Configuration.getInstance()
-    let memoryChoicePosition = 0;
-    while (true) {
-      const history = conf.settings.history_filterByProvider ?
-        History.parseMap().filter(e => e.server === provider.name) : History.parseMap()
-      
-      if (history.length < 1) {
-        await prompts(voidPrompt(err_messages.void_Section.msg));
-        break;
-      }
-      const choices = history.map(
-        (e, i): Choice => ({
-          title: e.mangaTitle,
-          description: `${e.last_title} ⏺ ${e.server} ⏺ ${getTimeSkip(e.time)}`,
-          value: String(i)
+      const choices = results.map((result, i): Choice => ({ 
+        title: result.title, 
+        value: String(i) 
         }),
       );
-      const mangaIndex = await prompts(
-        historySectionPrompt(choices, memoryChoicePosition),
-      );
-      if (!mangaIndex?.target) {
+
+      while (true) {
+        const targetIndex = await prompts(
+          searchResultPrompt(choices, memoizedLastChoice),
+        );
+        if (!targetIndex?.target) {
+          break;
+        }
+        memoizedLastChoice = Number(targetIndex.target);
+        const targetResult = results[Number(targetIndex.target)];
+        await sectionChapterList(server, targetResult);
+      }
+    }
+  } catch (e) {
+    pushError(e)
+  }
+}
+async function sectionChapterList(provider: MangaProvider, mangaInfo: MangaInfo, memoizedChapters: Chapter[] | undefined = undefined) {
+  try{
+  await ChapterSelect(provider, mangaInfo, memoizedChapters, async (e) => {
+    const { chapterActions, chapterIndex, chapterLanguage, chaptersList } = e
+    if (chapterActions === SignalsCodes.read_chapter) {
+      await terminalReader({
+        context: mangaInfo,
+        chapters: chaptersList,
+        startIndex: chapterIndex,
+        lang: chapterLanguage,
+    })
+    } else if (chapterActions === SignalsCodes.download_chapter) {
+      await downloadSection(
+        mangaInfo,
+        chaptersList,
+        chapterIndex,
+        chapterLanguage,
+        provider,
+      )
+    }
+  })
+  }catch(e){
+    if(e instanceof Error)
+      Notify.pushError(e)
+  }
+}
+function castHistoryObject($: ReadHistoryObject): HistoryObject2 {
+       return {
+      chapter_index: $.chapter_index,
+        chapter_src: $.chapter_src,
+        lang_iso: $.lang_iso,
+        page_index: $.page_index,
+        pages_read: $.pages_read,
+        read_progress: $.read_progress,
+        sort_order: $.sort_order,
+        mangainfo: {
+          title: $.manga_title,
+          src: $.manga_src,
+          anilistId: $.manga_anilist_id
+        },
+        provider: $.manga_provider,
+        chapter_title:$.chapter_title
+      }
+}
+async function loadProviderByName(newProvider: ServerName) {
+  const currentProvider = CONF.conf_provider.settings.name
+  let provInstance = CONF.conf_provider.providerInstance
+  if (newProvider !== currentProvider) {
+    LOADER.start(`changing provider to: ${newProvider}`)
+    provInstance = await CONF.conf_provider.setProviderByName(newProvider) || provInstance
+    if (LOADER.isSpinning) LOADER.stop()
+  }
+  return provInstance
+}
+async function sectionHistory(provider: MangaProvider) {
+  const { settings } = CONF
+  const historyGroupByManga = settings.history_groupByManga
+  let memoryChoicePosition = 0;
+  try {
+    while (true) {
+      const historyParse = DB.getReadHistory()
+      let historyList = settings.history_filterByProvider ? historyParse.filter(e => e.manga_provider === provider.name) : historyParse
+      if (historyList.length < 1) {
+        await prompts(voidPrompt(i18nErrors.void_Section.msg));
         break;
       }
-      memoryChoicePosition = Number(mangaIndex.target);
-      const mangaTarget = history[Number(mangaIndex.target)];
-      const options = await prompts(
-        historyChapterOptions(mangaTarget.mangaTitle),
+      if(historyGroupByManga){
+        const filterMap: {[key:string]: any} = {}
+        const groupHistory = historyList.filter((e)=>{
+          if(filterMap[e.manga_src]) return false
+          else {
+            filterMap[e.manga_src] = 1
+            return true
+          }
+        })
+        historyList = groupHistory;
+      }
+      const historySelect = await prompts(
+        historySectionPrompt(historyList.slice(0, Math.min(historyList.length-1,settings.history_maxSize))
+        .map(
+          (e, i): Choice => ({
+            title: historyGroupByManga ? e.manga_title : e.chapter_title,
+            description: `${historyGroupByManga ? e.chapter_title : e.manga_title} ⏺ ${e.manga_provider} ⏺ ${timeSkipFormater(e.time_diff)}`,
+            value: String(i)
+          })
+        ), memoryChoicePosition)
       );
-      if (!options.target) {
+      if (!historySelect.target) break
+      const targetIndex = parseInt(historySelect.target)
+      memoryChoicePosition = targetIndex
+      const mangaTarget = historyList[targetIndex];
+      let optionsSelect = {target: SignalsCodes.exit}
+      
+      while(true){
+        optionsSelect = await prompts(
+          historyOptionsPropmts(mangaTarget.manga_title)
+        );
+        if(optionsSelect.target === SignalsCodes.list_add){
+          await addToUserListPrompt({ 
+            src: mangaTarget.manga_src,
+            title: mangaTarget.manga_title
+          })
+        }else {
+          break
+        }
+      }
+      if (!optionsSelect.target || optionsSelect.target === SignalsCodes.exit) {
         continue;
       }
-      //dynamic server change
-      if(mangaTarget.server !== provider.name) {
-        loading.start(`changing server to: ${mangaTarget.server}`)
-        const confInstance = await Configuration.getInstance()
-        if(loading.isSpinning) loading.stop()
-        provider = await confInstance.conf_provider.setProviderByName(mangaTarget.server) ?? provider
-      }
-      loading.start(loading_states.loading_chapters);
-      const chapterList = await provider.getChapterList(mangaTarget.mangaSrc);
-      if (loading.isSpinning) loading.stop();
-      if(!chapterList) continue;
-      switch (options.target) {
+      provider = await loadProviderByName(mangaTarget.manga_provider)
+
+      const historyObject = castHistoryObject(mangaTarget)
+      LOADER.start(i18nLoadings.loading_chapters);
+      const chapterList = await provider.getChapterList(mangaTarget.manga_src);
+      if (LOADER.isSpinning) LOADER.stop();
+      if (!chapterList) continue;
+      switch (optionsSelect.target) {
         case SignalsCodes.resume_read: {
-          await terminalReader(
-            {
-              title: mangaTarget.mangaTitle,
-              src: mangaTarget.mangaSrc
-            },
-            chapterList,
-            mangaTarget.last_index,
-            mangaTarget.last_lang,
-          );
+          await terminalReader({
+            context: historyObject,
+            chapters: chapterList,
+            startIndex: mangaTarget.chapter_index,
+            lang: mangaTarget.lang_iso,
+         });
           break;
         }
         case SignalsCodes.get_chapters_list:
-          await loadMangaChapter(provider, {title: mangaTarget.mangaTitle, src: mangaTarget.mangaSrc});
+          await sectionChapterList(provider, { title: mangaTarget.manga_title, src: mangaTarget.manga_src }, chapterList);
           break;
         case SignalsCodes.download_chapter:
-          await downloadSection({title: mangaTarget.mangaTitle, src: mangaTarget.mangaSrc},
+          await downloadSection({ title: mangaTarget.manga_title, src: mangaTarget.manga_src },
             chapterList,
-            mangaTarget.last_index,
-            mangaTarget.last_lang,
+            mangaTarget.chapter_index,
+            mangaTarget.lang_iso,
             provider,
           )
           break;
@@ -304,83 +295,71 @@ async function history(provider: MangaProvider) {
     pushError(e)
   }
 }
-
-async function populars(server: MangaProvider) {
+async function sectionPopulars(server: MangaProvider) {
   try {
-    loading.start(loading_states.default_loading);
-    const populars = await server.getPopulars();
-    loading.stop();
+    LOADER.start(i18nLoadings.default_loading);
+    const popularList = await server.getPopulars();
+    LOADER.stop();
 
-    if (!populars || populars.length < 0) {
-      await prompts(voidPrompt(err_messages.no_results.msg));
+    if (!popularList || popularList.length < 0) {
+      await prompts(voidPrompt(i18nErrors.no_results.msg));
       return;
     }
 
-    const choices = populars.map((popular, index): Choice => {
+    const choices = popularList.map((popular, index): Choice => {
       return {
         title: popular.title,
         description: popular.description,// popular.chapters?.[0].title ?? undefined,
         value: String(index),
       };
     });
+    
     let memoryChoicePosition = 0;
     while (true) {
-      const select = await prompts(
+      const popularSelect = await prompts(
         popularSectionPrompt(choices, memoryChoicePosition),
-      );
-
-      if (!select.target) {
-        break;
+      )
+      if (!popularSelect.target) break;
+      const targetIndex = parseInt(popularSelect.target)
+      const targetManga = popularList[targetIndex];
+      memoryChoicePosition = targetIndex
+      const onSelect: ChaperSelectOnSelectType = async (res) =>{
+        const {chapterActions, chaptersList, chapterLanguage, chapterIndex} = res
+        switch(chapterActions){
+          case SignalsCodes.read_chapter: {
+              await terminalReader({
+               context: targetManga,
+               chapters: chaptersList,
+               startIndex: chapterIndex,
+               lang: chapterLanguage,
+              });
+              break
+          }
+          case SignalsCodes.download_chapter: {
+              await downloadSection(
+                targetManga,
+                chaptersList,
+                chapterIndex,
+                chapterLanguage,
+                server
+              )
+            break
+          }
+        }
       }
-      memoryChoicePosition = Number(select.target);
-      const info = populars[Number(select.target)];
-      const option = await prompts(popularMangaSelectOptions(info.title));
-      if (!option?.target || option.target === SignalsCodes.exit) {
-        continue;
-      }
-      loading.start(loading_states.default_loading);
-      const chapterList = await server.getChapterList(info.src);
-      info.title = info.title
-      info.description = info.description
-      if (loading.isSpinning) loading.stop();
-      if (!chapterList) throw new Error("");
-      const lastChapter = chapterList[chapterList.length - 1];
-      let lang;
-      if ((lang = await askChapterLang(lastChapter)) === null) {
-        continue;
-      }
-      if (option.target === SignalsCodes.read_chapter) {
-        await terminalReader(
-          info,
-          chapterList,
-          chapterList.length - 1,
-          lang,
-        );
-      } else if (option.target === SignalsCodes.download_chapter) {
-        await downloadSection(
-          info,
-          chapterList,
-          chapterList.length - 1,
-          lang,
-          server
-        )
-      } else if (option.target === SignalsCodes.get_chapters_list) {
-        await loadMangaChapter(server, info, chapterList);
-      }
+      await ChapterSelect(server, targetManga, undefined, onSelect, popularMangaSelectOptions(targetManga.title))
     }
   } catch (e) {
     pushError(e)
   }
 }
-
-async function lastedSection(server: MangaProvider) {
-
+async function sectionLastest(server: MangaProvider) {
   try {
-    loading.start(loading_states.default_loading);
+    LOADER.start(i18nLoadings.default_loading);
     const mangaList = await server.getLastMangas();
-    loading.stop();
+    LOADER.stop();
     if (!mangaList || mangaList.length < 0) {
-      await prompts(voidPrompt(err_messages.no_results.msg));
+      await prompts(voidPrompt(i18nErrors.no_results.msg));
       return;
     }
     const choices = mangaList.map((e, index): Choice => {
@@ -390,141 +369,206 @@ async function lastedSection(server: MangaProvider) {
         value: String(index),
       };
     });
-    
     let memoryChoicePositionLastMangas = 0;
     while (true) {
       const mangaIndex = await prompts(
         lastedSectionPrompt(choices, memoryChoicePositionLastMangas),
-      );
+      )
       if (!mangaIndex.target) {
-
         break;
       }
       memoryChoicePositionLastMangas = Number(mangaIndex.target);
       const targetManga = mangaList[Number(mangaIndex.target)];
-      const chapterList = await server.getChapterList(targetManga.src)
-      const chaptersCount = Math.max(chapterList[0].number, chapterList[chapterList.length -1].number, chapterList.length)
-      const localTrackerProps: LocalTrackerProps = {
-        chapterCount: chaptersCount,
-        chapterIndex: 0,
-        mangaId: targetManga.src
-      }
-      if (!(await localTracker.exists(localTrackerProps))) {
-        await localTracker.regist(localTrackerProps)
-      }
-      const trackerData = await localTracker.getStats(localTrackerProps)
-      if (trackerData.chapterCount < chapterList.length) {
-        await localTracker.update(localTrackerProps)
-      }
-      let memoryChoicePosition = 0;
-      while (true) {
-        const markRead = await localTracker.getStats(localTrackerProps)
-
-        const lastChapterList = chapterList.map(
-          (chapter, index): Choice => {
-            let title = extractTitleByLang(chapter, (lang.meta.lang as Translations))
-            if (markRead.readingMap.has(chapter.number)) {
-              title += ' ⏺ '+ chalk.dim(chalk.green(generics_words.read))
-            }
-            return { 
-              title,
-              value: String(index) };
-          },
-        );
-        const readProgress = ((trackerData.reading*100)/trackerData.chapterCount).toFixed(1)
-
-        let chapterIndex = await prompts(
-          chapterListPrompt(
-            targetManga.title,
-            memoryChoicePosition,
-            lastChapterList,
-            `⏺ Progress: ${readProgress}%`
-          ),
-        );
-        if (!chapterIndex.target) {
-
-          break;
-        }
-        memoryChoicePosition = Number(chapterIndex.target);
-        const chapterTarget = lastChapterList[Number(chapterIndex.target)];
-        const chapterOptions = await prompts(basicChapterOptions());
-
-        if (!chapterOptions.target) {
-
-          continue;
-        }
-
-        loading.start(
-          `${loading_states.default_loading} ${chapterTarget.title} : ${chapterTarget.title}`,
-        );
-        const mangaInfo = await server.getMangaInfo(targetManga.src);
-        let chapterLang: Translations | null;
-        loading.stop();
-        if (!mangaInfo) continue;
-        const index = Number(chapterIndex.target);
-        const chapter = chapterList[index];
-        if ((chapterLang = await askChapterLang(chapter)) === null) {
-          continue;
-        }
-        if (chapterOptions.target === SignalsCodes.read_chapter)
-          await terminalReader(mangaInfo,chapterList, index, chapterLang);
-        else if (chapterOptions.target === SignalsCodes.download_chapter){
-          await downloadSection(mangaInfo,chapterList, index, chapterLang, server)
-          continue;
-        }
-        else if (chapterOptions.target === SignalsCodes.exit) {
-          continue;
-        }
-      }
+        await ChapterSelect(server, targetManga, undefined, async (e)=>{
+          const {chaptersList, chapterIndex, chapterLanguage, chapterActions } = e
+          switch(chapterActions){
+            case SignalsCodes.read_chapter:
+              await terminalReader({
+                  context: targetManga,
+                  chapters: chaptersList,
+                  lang: chapterLanguage,
+                  startIndex: chapterIndex
+                });
+              break
+            case SignalsCodes.download_chapter:
+              await downloadSection(
+                targetManga, 
+                chaptersList, 
+                chapterIndex, 
+                chapterLanguage, 
+                server)
+              break
+          }
+      })
     }
   } catch (e) {
     pushError(e)
   }
 }
-
-export async function downloadSection(mangaInfo: MangaInfo, chapterList: Chapter[], index: number, lang: Translations, server: MangaProvider) {
+export async function downloadSection(mangaInfo: MangaInfo, chapterList: Chapter[], index: number, lang: Translations, server: MangaProvider, basePath?: string) {
   try {
+    const {Downloader} = await import("../functions/downloader.ts")
     let pagesCount = 0;
     const chapterTarget = chapterList[index]
-    const chapterTranslate = chapterTarget.translations[lang]
+    const chapterTranslate = extractChapterSrcByLang(chapterTarget, lang)
     const downloaderInstace = Downloader.getInstance()
-    loading.start('Getting pages url\'s...')
-    const pagesUrls = await server.getChapterPages(chapterTranslate?.id as string)
-    loading.stop()
+    LOADER.start('Getting pages url\'s...')
+    const pagesUrls = await server.getChapterPages(chapterTranslate.id as string)
+    LOADER.stop()
     const downloadProps: DownloadProps = {
-      chapterTitle: chapterTranslate?.title ?? chapterTranslate?.title ?? '',
+      chapterTitle: chapterTranslate.title,
       format: DownloadFormat.pdf,
       mangaTitle: mangaInfo.title,
       serverName: server.name,
       pages: pagesUrls,
     }
-    downloaderInstace.on('download_page', (e) => {
-      pagesCount++;
-      
-      loading.text = `${loading_states.downloading_pages} #${e + 1} [${pagesCount}/${pagesUrls.length}]`
+    downloaderInstace.event.on('done', () => {
+      const noti = Notify.getInstace()
+      noti.push({
+        title: i18nLanguage.configuration.downloads.complete,
+        type: NotifyType.event,
+        message:
+          `${mangaInfo.title} chapter, ${ansi.link(chalk.underline.blueBright(chapterTranslate.title), DOWNLOADS_DEFAULT_DIR)} downloaded`
+      })
     })
-    downloaderInstace.on('done', () => {
-      loading.stop()
-    })
-    downloaderInstace.on('state', (state) => {
-      if (loading.isSpinning)
-        loading.text = state + '...'
-    })
+
+    const cacheKey = 1445
     while (true) {
       pagesCount = 0
+      //process.stdout.write(ansi.clearViewport)
       const format = await prompts(downloadFormatOptions())
       if (!format?.target) {
         downloaderInstace.free()
         break
       }
       downloadProps.format = format.target
-      loading.start('downloading...')
-      await downloaderInstace.download(downloadProps)
-      loading.stop()
+      let cacheFlag = false
+      const storageProps = <DownloadProps> GLOBAL_STORAGE.get(cacheKey)
+      if(storageProps){
+        let matchCounter = 0
+        const keys = Object.keys(downloadProps).filter(e => e !== 'format' && e !== 'pages')
+        keys.forEach( e =>{
+            const k = e as keyof DownloadProps
+            if(storageProps[k] === downloadProps[k]) matchCounter++
+        })
+        if(matchCounter >= 3)  cacheFlag = true
+        else  {
+          GLOBAL_STORAGE.delete(cacheKey)
+          await downloaderInstace.free()
+        }
+      }
+      process.stdout.write(ansi.eraseDown)
+      dowloadProgress(downloaderInstace, mangaInfo.title, chapterTranslate.title, pagesUrls.length)
+      await downloaderInstace.download(downloadProps, cacheFlag, server.customHeaders, basePath)
+      GLOBAL_STORAGE.add(cacheKey, downloadProps, 1)
     }
+    GLOBAL_STORAGE.delete(cacheKey)
+    await downloaderInstace.free()
   } catch (e) {
-    if (loading.isSpinning) loading.stop()
-    
+    if (LOADER.isSpinning) LOADER.stop()
     pushError(e)
+  }
+}
+
+async function userListSection() {
+  let loop = true
+  /** displays all user lists */
+  while (loop) {
+    const options = await prompts(UserListPropmt())
+    if (!options.target || (options.target === SignalsCodes.exit)) {
+      break
+    }
+    if (options.target === SignalsCodes.list_create) {
+      await createUserListPropmt()
+      continue;
+    }
+    await displayUserList(<UserlistsTable> options.target)
+  }
+}
+
+async function displayUserList(list: UserlistsTable) {
+  let mainLoop = true
+  const history = DB.getReadHistory()
+  while (mainLoop) {
+    const entriesPropmt = await prompts(UserListEntriesPrompt(list))
+
+    if (
+      !entriesPropmt.target || 
+      entriesPropmt.target === SignalsCodes.exit
+    ) break
+
+    /**
+     * verifying that the list has not been deleted.
+     * If the list has already been deleted,
+     * continuing in the loop causes an error that crashes the program.
+     */
+    if (entriesPropmt.target === SignalsCodes.list_conf) {
+      await UserlistConfigPrompt(list)
+      if (UserLists.exists(list.id)) {
+        list = UserLists.getUserList(list.id)!
+      } else {
+        break
+      }
+      continue
+    } 
+      const target = <ListRecord>entriesPropmt.target
+      let childLoop = true
+      const historyIndex = history.findIndex((e)=> e.manga_src === target.manga_id)
+      while (childLoop) {
+        let promptObject = listRecordSelectOptions(`${list.name} > ${target.title}`)
+        /**
+         * If the selected manga is not in the reading history,
+         *  we remove the first element from the options array 
+         * so that the option with the code 'resume_read' is not visible.
+         */
+        if(historyIndex < 0){
+          (<Choice[]>promptObject.choices).shift()
+        }
+        const options = await prompts(promptObject)
+        if (!options.target || options.target === SignalsCodes.exit) break
+        switch (options.target) {
+          case SignalsCodes.resume_read: {
+            try{
+              const historyObject = history[historyIndex]
+              const provider = await loadProviderByName(historyObject.manga_provider)
+              if(!LOADER.isSpinning) LOADER.start(i18nLoadings.loading_chapters)
+              const chapters = await provider.getChapterList(historyObject.manga_src)
+              if(LOADER.isSpinning) LOADER.stop()
+              await terminalReader({
+                chapters,
+                context: castHistoryObject(historyObject),
+                lang: historyObject.lang_iso,
+                startIndex: historyObject.chapter_index
+              })
+              break
+            }catch(e){
+              if(LOADER.isSpinning) LOADER.stop()
+              if(e instanceof Error){
+                Notify.pushError(e)
+              }
+            }
+            break
+          }
+          case SignalsCodes.list_add: {
+            await addToUserListPrompt({src: target.manga_id, title: target.title})
+            break
+          }
+          case SignalsCodes.list_remove: {
+            UserLists.removeFromList(list.id, target.manga_id)
+            Notify.pushMessage(`${target.title} has been removed from the ${list.name} list`)
+            childLoop = false
+            break
+          }
+          case SignalsCodes.get_chapters_list: {
+            const mangaInfo = historyIndex > -1 ? history[historyIndex].manga_provider :  DB.getMangaInfoById(target.manga_id)?.provider
+            if (mangaInfo && await loadProviderByName(mangaInfo as ServerName)) {
+              await sectionChapterList(
+                CONF.conf_provider.providerInstance,
+                { src: target.manga_id, title: target.title })
+            }
+            break
+          }
+        }
+      }
   }
 }

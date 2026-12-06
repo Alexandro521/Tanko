@@ -7,7 +7,8 @@ import chalk from "chalk"
 import userAgents from './json/user_agents.json' with {type: "json"}
 import { randomInt } from "crypto"
 import supportsHyperlinks from "supports-hyperlinks"
-
+import { getRuntimeEnvironment } from "./utils.ts"
+import { Storage } from "./shared.ts"
 export const BASE_DIR = path.resolve(os.homedir(), 'tanko')
 export const DOWNLOADS_DEFAULT_DIR = path.resolve(BASE_DIR, 'downloads')
 export const CONFIG_FILE_PATH = path.resolve(BASE_DIR, 'config_v2.json')
@@ -18,8 +19,9 @@ export const BROWSER_STORAGE_PATH = path.resolve(DATA_DEFAULT_DIR, 'browser')
 export const BROWSER_STORAGE_FILE = path.resolve(BROWSER_STORAGE_PATH, 'storage.json')
 export const ISSUES_REPO = "https://github.com/Alexandro521/Tanko/issues"
 export const PRIMARY_COLOR = '#bf78fa'
-
-export const WELCOME_MESSAGE = gradient('#84b7fa', PRIMARY_COLOR).multiline(`
+export const SQLITE_DATABASE_PATH = path.join(DATA_DEFAULT_DIR, 'tanko_sqlite_database')
+export const RUNTIME_ENV = getRuntimeEnvironment()
+export const WELCOME_MESSAGE = gradient(['#84b7fa', PRIMARY_COLOR]).multiline(`
   ████████╗ █████╗ ███╗   ██╗██╗  ██╗ ██████╗ 
   ╚══██╔══╝██╔══██╗████╗  ██║██║ ██╔╝██╔═══██╗
      ██║   ███████║██╔██╗ ██║█████╔╝ ██║   ██║
@@ -33,7 +35,7 @@ export const LAUNCH_OPTIONS:LaunchOptions = {
         '--headless',
         '--no-sandbox', 
         '--disable-gpu'
-    ],
+  ],
     firefoxUserPrefs: {
     'permissions.default.image': 2,
     'toolkit.cosmeticAnimations.enabled': false,
@@ -56,6 +58,9 @@ export const LAUNCH_OPTIONS:LaunchOptions = {
     'network.http.max-connections': 64,
   }
 }
+export const GET_USER_AGENT = () => {
+   return userAgents.agents[randomInt(userAgents.agents.length)]
+}
 export const BROWSER_CONTEXT_OPTIONS:BrowserContextOptions = {
   javaScriptEnabled: true,
   reducedMotion: 'reduce',
@@ -72,3 +77,4 @@ This is just a small preview of my progress. Thanks for using Tanko!
 If you find any errors, it would help me a lot if you opened an ${link} in the GitHub repository.
 
 P.S.: Press Ctrl+Q to close this message`
+export const GLOBAL_STORAGE = new Storage({TTL: 0, maxSize: 10, maxLength: 10})

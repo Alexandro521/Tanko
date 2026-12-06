@@ -6,104 +6,99 @@ import type {
   ChapterLanguage,
   WSZ,
   TermImgProtocolName,
-  TankoTermImgOutput,
   LoadImageProps,
-  ServerName,
   ImgPreloadingStrategy,
 } from "../types/types.js";
-import { ImageLoader } from "./images.ts";
-import { History } from "./history.ts";
+import { ImageStorage } from "./images.ts";
 import { Notify } from "./notify.ts";
 import ansi from "ansi-escapes";
-import { RequestPool, type RequestStruct } from "./request.ts";
-import { centerX, extractTitleByLang } from "../utils.ts";
+import { Net, RequestStatus } from "./net.ts";
+import { centerX, isAcceptedContentTypeImage } from "../utils.ts";
 import type { LangIso } from "./lang.ts";
-
+import { UNITS } from "../types/enum.ts";
 
 export class PagesControl {
   private pages!: ChapterPage[];
   private currenPage!: ChapterPage;
   private readCheckList!: boolean[];
   private pageIndex = 0;
-  private requestPool!:RequestPool
-  public imageLoader!:ImageLoader
-  constructor(pages: ChapterPage[]) {
-    this.imageLoader = new ImageLoader();
-    this.pages = pages;
-    this.currenPage = pages[0];
-    this.readCheckList = new Array(pages.length).fill(false);
-    this.requestPool = new RequestPool()
+  private net!:Net
+  public imgStorage!:ImageStorage
 
-    this.requestPool.setResponseChecker((response, reject)=>{
-      if (response.ok) {
-        const contentType = response.headers.get('Content-Type')
-        if (!contentType || !contentType.startsWith('image')){
+  constructor() {
+    this.imgStorage = new ImageStorage({
+      maxSize: UNITS.MB * 1024, 
+      maxLength: 256, 
+      TTL: 0
+    });
+    this.pages = [];
+    this.currenPage = this.pages[0];
+    this.readCheckList = new Array(this.pages.length).fill(false);
+    this.net = new Net({
+      requestMaxRetries: 5,
+      storage: {
+        maxLength: 24,
+        maxSize: UNITS.MB * 512,
+        TTL: UNITS.MINUTE_MILISECONDS * 2
+      }
+    })
+    this.net.appendMiddleWare((headers, reject)=>{
+        const contentType = headers.get('Content-Type')
+        if (!contentType || !isAcceptedContentTypeImage(contentType)){
           const reason = `Invalid http header: Content-Type, \n expected: \"image/*\" ~ received: ${contentType}`
-          reject(reason)
-        }
-      }else{
-        reject(`Invalid HTTP response. Status: ${response.status} ${response.statusText}`)
+          reject(false, reason)    
       }
     })
-
-    this.requestPool.on('resolve', async (e: {url: string, rid: number})=>{
-      const key =  `${e.url}_request`
-      const res = this.requestPool.read(e.url, false)
-      if(res instanceof Response){  
-        const buffer = await res.arrayBuffer()
-        this.imageLoader.set(key, buffer)
+    this.net.event.on('resolve', async rid =>{
+      const {url} = this.net.get(rid)!
+      const res = this.net.read(rid, false)
+      if(res instanceof Response){
+          const exists = this.imgStorage.has(url)
+          if(!exists.buffer){
+            this.imgStorage.add(url, ( await res.arrayBuffer()))
+          }
       }
     })
-
+    this.net.event.on('abort', rid => {
+      const info = this.net.get(rid);
+      if (info) {
+        this.imgStorage.delete(info.url)
+      }
+    })
   }
-  preLoader(limit = 5, estrategy: ImgPreloadingStrategy){
-    const srsc: string[] = []
-
+  pagePreFetch(range = 5, estrategy: ImgPreloadingStrategy, headers: Headers){
+    let candidates: ChapterPage[];
+    this.net.stopQueue()
     switch(estrategy){
       case 'around':{
-        const pageIndex = this.pageIndex
-        for(let i = 1; i <= limit; i++){
-
-          const srcPageLeft = this.pages[ Math.max(pageIndex - i, 0) ].src
-          const srcPageRight = this.pages[ Math.min(pageIndex + i, this.PagesLength -1) ].src
-
-          const imageLoaderKeyLeft = `${srcPageLeft}_request`
-          const imageLoaderKeyRight = `${srcPageRight}_request`
-
-          if(!this.requestPool.has(srcPageLeft)  && !this.imageLoader.has(imageLoaderKeyLeft))
-          {
-            srsc.push(srcPageLeft)
-          }
-          if(!this.requestPool.has(srcPageRight)  && !this.imageLoader.has(imageLoaderKeyRight)){
-            srsc.push(srcPageRight)
-          }
-        }
+        let start = Math.max(0, this.pageIndex - range)
+        let end = Math.min(this.PagesLength, this.pageIndex + range)
+        candidates = this.pages.slice(start, end)
+        break
       }
       case 'forward':{
-        for(let i = 1; i <= limit; i++){
-          const srcPage = this.pages[(this.pageIndex + i, this.PagesLength -1)].src
-          const imageLoaderKey = `${srcPage}_request`
-          if(!this.requestPool.has(srcPage)  && !this.imageLoader.has(imageLoaderKey)){
-            srsc.push(srcPage)
-          }
-        }
+        let end = Math.min(this.PagesLength, this.pageIndex + range)
+        candidates = this.pages.slice(this.pageIndex, end)
+        break
       }
       case 'fill':{
-        let i = 0;
-        while(i < this.pages.length && srsc.length < limit){
-          const pageSrc = this.pages[i].src
-          const key = `${pageSrc}_request`
-          const isRead = this.readCheckList[i]
-          if(!isRead && !this.requestPool.has(pageSrc) && !this.imageLoader.has(key)){
-            srsc.push(pageSrc)
+        candidates = []
+        for(let i = 0, n = range; i < this.PagesLength && n > 0; i++){
+          if(!this.readCheckList[i]){
+              candidates.push(this.pages[i])
+              n--;
           }
-          i++
         }
+        break
       }
     }
-    for(const src of srsc){
-        this.requestPool.push(src)
-    }
+    candidates.filter(({src})=> {
+      const st  = this.imgStorage.has(src)
+      return !(st.buffer || st.codec || this.net.has(src))
+    }).forEach(e=>{
+      this.net.pushRequest(e.src, {headers: headers})
+    })
+    this.net.resumeQueue()
   }
   nextPage() {
     if (this.pageIndex < this.pages.length - 1) {
@@ -118,79 +113,80 @@ export class PagesControl {
     this.currenPage = this.pages[this.pageIndex];
   }
   reset() {
+    this.net.stopQueue()
     this.pageIndex = 0;
     this.currenPage = this.pages[0];
-    this.imageLoader.free();
-    this.requestPool.free()
+    this.imgStorage.free();
+    this.net.free()
+    this.net.resumeQueue()
   }
-  cacheHit(page: ChapterPage) {
-    return this.imageLoader.cacheHit(page);
+  storageHit(page: ChapterPage) {
+    const has = this.imgStorage.has(page.src)
+    return has.buffer || has.codec;
   }
   //@ts-ignore
-  async loadPage(props: LoadImageProps) {
+  async loadPage(props: LoadImageProps, headers: Headers): Promise<boolean> {
     try {
-      const imgUrl = this.currenPage.src
-      const imageLoaderKey = `${imgUrl}_request`
-      const hasImageBuffer = this.imageLoader.has(imageLoaderKey)
-      let hasRequest = this.requestPool.has(imgUrl)
-      const { invalidateCache } = props
-
-      if(!(hasRequest && hasImageBuffer) || invalidateCache){
-        this.requestPool.push(imgUrl)
-        hasRequest =  this.requestPool.has(imgUrl)
-      }
-
-      if ((hasRequest && !hasImageBuffer) || invalidateCache) {
-        const promiseStatus = await this.requestPool.waitFor(imgUrl)
-        let request = this.requestPool.get(imgUrl) as RequestStruct
-        if (!promiseStatus) {
-          for(let retrieve = 0; retrieve < 3; retrieve++){
-            this.requestPool.push(imgUrl)
-            await this.requestPool.waitFor(imgUrl)
-            request = this.requestPool.get(imgUrl) as RequestStruct
-            if(request.status === 'resolve') break
-          }
-          if(request.status !== 'resolve'){
-            throw new Error(`--Page ${this.pageIndex +1}--\n${request.messageError} - 3 retrieves`)
-          }
-        }
-        const response = this.requestPool.read(imgUrl, true)
-        if(response){
-          const arrayBuffer = await response.arrayBuffer()
-          this.imageLoader.set(imageLoaderKey, arrayBuffer)
-        } else{
-          throw new Error(`Invalid HTTP response`)
+      const imageSrc = this.currenPage.src
+      const isImageInStorage = this.imgStorage.has(imageSrc)
+      
+      if (!isImageInStorage.buffer || props.invalidateCache) {
+        if (!this.net.has(imageSrc) || props.invalidateCache){
+          this.net.pushRequest(imageSrc, {headers})
+        } 
+        const rid = this.net.getRid(imageSrc)!
+        if (await this.net.waitFor(rid) && this.net.getStatus(rid)! === RequestStatus.resolve) {
+          const arrayBuffer = await (this.net.read(rid, false)).arrayBuffer()
+          this.imgStorage.add(imageSrc, arrayBuffer)
+        } else {
+          throw new Error(`--Page ${this.pageIndex + 1}--\n${''} - fail to fetch`)
         }
       }
-      await this.imageLoader.loadImage(imgUrl, props);
-      if (!this.readCheckList[this.pageIndex]) {
-        this.readCheckList[this.pageIndex] = true;
+      const has = this.imgStorage.has(imageSrc)
+      if(has.buffer){
+        await this.imgStorage.makeImage(imageSrc, props);
+        if ( this.readCheckList[this.pageIndex] === false ) {
+          this.readCheckList[this.pageIndex] = true;
+        }
+        if(props.enableImgPreloading){
+          this.pagePreFetch(props.maxImagePreloading, props.imgPreloadingStrategy, headers)
+        }
       }
-      if(props.enableImgPreloading){
-        this.preLoader(props.maxImagePreloading, props.imgPreloadingStrategy)
-      }
+      return true
     } catch (e) {
-      if (e instanceof Error) Notify.pushError(e);
+      if (e instanceof Error) {
+        if(e.name !== 'AbortError'){
+          Notify.pushError(e);
+        }
+        else {
+          Notify.pushError(new Error('Abort Error'))
+        }
+      }
+      return false
     }
   }
-  render() {
-    let page = this.currenPage;
-    if (!page?.src) return;
-    if (this.imageLoader.has(page.src)) {
-      const image = this.imageLoader.get(page.src) as TankoTermImgOutput;
-      if(!image?.encodedImg) return;
-      process.stdout.write(
-        ansi.cursorShow + image.encodedImg + ansi.cursorHide,
-      );
-    }
-    else {
-      const noti = Notify.getInstace()
-      const box = noti.getf()
-      if(box){
-        const position = centerX(box.width, process.stdout.columns)
-        box.strBox.split('\n').forEach(line=>{
-            process.stdout.write(ansi.cursorForward(position) + line + '\n')
-        })
+  renderPage(pageIndex: number) {
+    try{
+      const page = this.pages[pageIndex]
+      const has = this.imgStorage.has(page.src)
+      if (has.codec) {
+        const image = this.imgStorage.getImg(this.currenPage.src);
+        if(image?.encodedImg){
+          process.stdout.write(
+            image.encodedImg + ansi.cursorHide,
+          );
+        } else throw new Error('Error: image buffer loss')
+      }
+    }catch(err){
+      if(err instanceof Error){
+        const nofify = Notify.getInstace()
+        const box = nofify.getf()
+        if(box){
+          const position = centerX(box.width, process.stdout.columns)
+          box.strBox.split('\n').forEach(line=>{
+              process.stdout.write(ansi.cursorForward(position) + line + '\n')
+          })
+        }
       }
     }
   }
@@ -203,6 +199,9 @@ export class PagesControl {
       this.pages.length
     );
   }
+  get readPages(){
+    return (this.readCheckList.filter(e=> e).length)
+  }
   setPages(newPages: ChapterPage[]) {
     this.pages = newPages;
     this.readCheckList = new Array(newPages.length).fill(false);
@@ -213,6 +212,17 @@ export class PagesControl {
   }
   setIndex(newIndex: number) {
     this.pageIndex = newIndex;
+    this.currenPage = this.pages[newIndex]
+  }
+  setProgress(count: number) {
+    const n  =  Math.min(this.readCheckList.length, count)
+    for(let i = 0;  i < n; i++){
+      this.readCheckList[i] = true
+    }
+  }
+  free(){
+    this.net.free()
+    this.imgStorage.free()
   }
   get PagesLength() {
     return this.pages.length;
@@ -400,19 +410,5 @@ export class ChapterControl {
       : this.index === this.chapters.length - 1
         ? 1
         : 0;
-  }
-  historySave(title: string, mangaSrc: string, serverName: ServerName) {
-    const chapter = this.extractChapterSrcByLang(this.getChapter(), this.lang);
-    History.save({
-      chapters_length: this.chapters.length,
-      chapterSrc: chapter.id,
-      last_index: this.index,
-      last_lang: this.lang,
-      server: serverName,
-      last_title: chapter.title,
-      mangaSrc: mangaSrc,
-      mangaTitle: title,
-      time: Date.now(),
-    });
   }
 }

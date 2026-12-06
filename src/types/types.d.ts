@@ -1,9 +1,11 @@
 import  type { Page } from "playwright"
-import type { keyof } from "zod"
+import type { keyof, string } from "zod"
 import type { AvalibleLangs } from "./lang.js"
 import type { Query } from "./anilist-schema.js"
 import type { AltTitles } from "./mangadex/search.js"
 import type { SharpInput } from "sharp"
+import type { DateTimeString } from "./database.js"
+import type { DownloadFormat } from "./enum.ts"
 
 
 export interface ChapterPage  {
@@ -74,7 +76,7 @@ export interface Chapter {
     }
 }
 
-export type ServerName = "mangadex" | "leercapitulo"
+export type ServerName = "mangadex" | "leercapitulo" | "katana" | "mangapill"
 
 export interface ChapterLanguage {
     title: string
@@ -83,12 +85,16 @@ export interface ChapterLanguage {
 }
 
 export interface SearchResult {
-    value: string
-    label: string
-    link: string
-    thumbnail?: string
+name: string
+type: string
+status: string
+cover_uri: string
+uri: string
+last_chapter_name: string
 }
-
+/**
+ * @deprecated
+ */
 export interface HistoryObject {
   mangaTitle: string,
   mangaSrc: string,
@@ -107,7 +113,8 @@ export interface MangaInfo {
   description?:string,
   lastUploadChapterSrc?: string,
   anilistId?: string | number | null
-  altTitles?: AltTitles[] | string[]
+  altTitles?: AltTitles[] | string[],
+  coverImage?: string  
 }
 export type TrackerNames = "anilist"
 export interface LoginData {
@@ -128,6 +135,7 @@ export type TrackerInterface = {
 
 export declare class MangaProvider{
     constructor(context: Page)
+    readonly public customHeaders: Headers
     public name:ServerName
     search(query: string ) : Promise<MangaInfo[]>
     getMangaInfo(mangaSrc: string): Promise<MangaInfo>
@@ -166,6 +174,7 @@ export interface Settings {
     languageISO: AvalibleLangs,
     preferedLanguageISO: Translations | 'any',
     /* Read History */
+    history_groupByManga:  boolean,
     history_filterByProvider: boolean,
     history_maxSize: number,
     /* Downloader */
@@ -200,11 +209,9 @@ export interface DownloadProps {
 }
 export interface FormatProps {
     path: string,
-    pages: DownloadPageProps[],
+    pages: {url: string, index: number}[],
 }
-export interface DownloadPageProps {
-    index: number, data: ImgBuffer
-}
+
 export interface  ImgBuffer {
     data: Buffer<ArrayBufferLike>;
     info: sharp.OutputInfo;
@@ -275,14 +282,33 @@ export interface TankoTermImgOutput{
     imgsz: IMGSZ,
     wsz: WSZ
 }
-export interface LoadImageProps {
-    cotainerSize: WSZ,
-    position: StructImgPosition,
+export interface LoadImageProps extends TankoTermImgInput{
     invalidateCache?: boolean,
     forceReload?: boolean,
     maxImagePreloading: number
     enableImgPreloading: boolean
     imgPreloadingStrategy: ImgPreloadingStrategy
-    fit: ObjectFit
-    maxWidth: number,
+}
+export interface HistoryObject2 {
+    chapter_index: number,
+    chapter_src: string,
+    lang_iso: Translations,
+    page_index: number,
+    pages_read: number,
+    read_progress: number,
+    sort_order: 'asc' | 'desc',
+    mangainfo: MangaInfo,
+    provider: ServerName,
+    chapter_title: string,
+    dateTime?: number
+}
+
+export interface UserlistObject {
+    entry_id: number,
+    list_name: string,
+    alias: string,
+    reference_type: string,
+    create_at: string,
+    added_at: string,
+    mangaInfo: MangaInfo
 }

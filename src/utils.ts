@@ -1,10 +1,17 @@
-import type { Chapter, Translations, WSZ } from "./types/types.js";
+import type { Chapter, ChapterLanguage, Translations, WSZ } from "./types/types.ts";
 import path from "path";
 import fs from "fs/promises"
 import sanitize from "sanitize-filename";
 import { stdout } from "node:process";
+import type { DateString, DateTimeString, TimeString } from "./types/database.js";
+import axios from "axios"
+import ansi from 'ansi-escapes'
+import pkgInfo from "../package.json" with {type: 'json'}
+import { Notify, NotifyType } from "./functions/notify.ts"
+import chalk, { type ColorName } from "chalk"
+import supportsHyperlinks from "supports-hyperlinks"
 
-export function getTimeSkip(time: number) {
+export function timeDiff(time: number) {
   const currentTime = new Date();
   const readTime = new Date();
   currentTime.setTime(Date.now())
@@ -37,6 +44,101 @@ export function getTimeSkip(time: number) {
     const timePrefix = hours >= 0 && hours < 12 ? "AM" : "PM";
     const timeString = `${hours.toString().padStart(2, "0")}:${readTime.getMinutes().toString().padStart(2, "0")} ${timePrefix}`;
     return `${dayDiff < 1 ? 'Today' : 'Yesterday'} ${timeString}`
+  }
+}
+
+interface DateInt {
+  year: number,
+  month: number,
+  day: number,
+}
+interface TimeInt {
+  hour: number,
+  minute: number,
+  second: number
+}
+
+const validateTimeFormat = new RegExp(/\+{0,1}(?:\d{4}-\d{2}-\d{2}(?:[\sT]\d{2}:\d{2}(?:\:\d{2}(?:\.\d+)?)?)?|\d{2}:\d{2}(?:\:\d{2}(?:\.\d+)?)?|now|\d{10})/)
+const captureDate = new RegExp(/\+{0,1}(\d{4})-(\d{2})-(\d{2})/)
+const captureTime = new RegExp(/(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?/)
+
+export function timeStringToInt(str: string, utc = true){
+  if(validateTimeFormat.test(str)){
+  if(str.startsWith('+') || str.startsWith('-')) str = str.slice(1)
+  const timeObj = {
+    year: 0,
+    month: 0,
+    day: 0,
+    hour: 0,
+    minute: 0,
+    second: 0,
+  }
+    if(str === 'now'){
+      return timeStringToInt(new Date(Date.now()).toISOString(), utc)
+    }
+    else if((/\d{10}/).test(str)){
+      //multiply by 1000 for scale from seconds unixpoch to milisecond
+      const f = new Date((parseInt(str) * 1000))
+      return timeStringToInt(f.toISOString(), utc)
+    }
+    else if(str[10] === ' ' || str[10] === 'T'){
+        const cdate = captureDate.exec(str.slice(0,10))
+        const ctime = captureTime.exec(str.slice(11))
+        timeObj.year =  parseInt(cdate![1])
+        timeObj.month =  parseInt(cdate![2])
+        timeObj.day =  parseInt(cdate![3])
+        timeObj.hour =  parseInt(ctime![1])
+        timeObj.minute =  parseInt(ctime![2])
+        if(ctime?.[3]){
+          const seconds = ctime?.[4] ? parseFloat(ctime[3].concat(ctime[4])) : parseInt(ctime[3])
+          timeObj.second = seconds;
+        }
+    }
+    else if(captureDate.test(str.slice(0,10))){
+        const cdate = captureDate.exec(str.slice(0,10))
+        timeObj.year =  parseInt(cdate![1])
+        timeObj.month =  parseInt(cdate![2])
+        timeObj.day =  parseInt(cdate![3])
+    }else{
+      const ctime = captureTime.exec(str)
+      timeObj.hour = parseInt(ctime![1])
+      timeObj.minute = parseInt(ctime![2])
+      if (ctime?.[3]) {
+        const seconds = ctime?.[4] ? parseFloat(ctime[3].concat(ctime[4])) : parseInt(ctime[3])
+        timeObj.second = seconds;
+      }
+    }
+    return timeObj
+  }
+  throw new Error('invalid time or date format, see https://sqlite.org/lang_datefunc.html#time_values for valids formats')
+}
+
+export function timeSkipFormater(timeDiff: string) {
+  const {day,hour,minute,month,second,year} = timeStringToInt(timeDiff)
+  const plural = (str:string, n:number)=> n > 1 ? Math.floor(n) + ' ' + str+'s' : 'One ' + str
+  if(year > 0){
+    return `${plural('Year', year)} ago`
+  }
+  if(month > 0){
+    return `${plural('Month', month)} ago`
+  }
+  if(day > 0){
+    if(day >= 7){
+      return `${plural('Week', Math.floor(day/7))} ago`
+    }else {
+      return `${plural('Day', day)} ago`
+    }
+  }
+  if(hour > 0){
+    return `${plural('Hour', hour)} ago`
+  }
+  if(minute > 0){
+    return `${plural('Minute', minute)} ago`
+  }
+  if(second >= 1){
+    return `${plural('Second', second)} ago`
+  }else {
+    return 'Now'
   }
 }
 
@@ -85,9 +187,9 @@ export async function makeDir(root: string, ...paths: string[]) {
   )
   return absolutePath
 }
-export function debounce(func: Function, delay: number) {
+export function debounce<T>(func: Function, delay: number) {
   let timeoutId: NodeJS.Timeout;
-  return async function (...args: any[]) {
+  return async function (...args: T[]) {
     if (timeoutId)
       clearTimeout(timeoutId);
     timeoutId = setTimeout(() => {
@@ -182,4 +284,169 @@ export function fuzzyMatch(s: string, stringComp: string) {
   }
   const finalPercent = Math.min(Math.round(percent * 100) / 100, 100);
   return finalPercent;
+}
+
+export function getRuntimeEnvironment() {
+  //@ts-ignore
+  if (process.isBun || typeof Bun !== 'undefined') {
+    return 'Bun';
+  }
+  //@ts-ignore
+  if (typeof Deno !== 'undefined') {
+    //Deno support many modules from nodejs
+    return 'Node';
+  }
+  if (typeof process !== 'undefined' && process.versions && process.versions.node) {
+    return 'Node';
+  }
+  if (typeof importScripts === 'function') {
+    return 'Web Worker';
+  }
+  
+  if (typeof window !== 'undefined' && typeof window.document !== 'undefined') {
+    return 'Browser';
+  }
+  return 'Unknown';
+}
+
+export async function versionChecker() {
+    try {
+        const res = await axios.get('https://registry.npmjs.org/tanko')
+        const versions = Object.keys(res.data.versions)
+        const lastVersion = versions[versions.length - 1]
+        const releaseUrl = 'https://github.com/Alexandro521/Tanko/releases'
+        const link = supportsHyperlinks.stdout ? ansi.link(chalk.underline.blueBright('releases'), releaseUrl) : chalk.underline.blueBright(releaseUrl)
+        if (pkgInfo.version !== lastVersion) {
+            const message = `
+A new version of Tanko is available!
+${chalk.redBright(pkgInfo.version)} ${chalk.blueBright('→')} ${chalk.greenBright(lastVersion)}
+Run: ${chalk.blueBright('$pnpm add -g tanko')} to update to the latest version and enjoy the new features.
+
+Go to ${link} to view the release notes`
+        const notify = Notify.getInstace()
+
+            notify.push({
+                title: `Update avalible ${lastVersion}`,
+                type: NotifyType.message,
+                message
+            })
+        }
+        return false
+    } catch (e) {
+        if (e instanceof Error) {
+            Notify.pushError(e)
+        }
+    }
+}
+export function extractChapterSrcByLang(chapter: Chapter, lang: Translations): ChapterLanguage {
+    if(!(chapter?.translations)) throw new Error('invalid input')
+    if (chapter.translations[lang]) return chapter.translations[lang];
+    const avalibelTranslations = Object.keys(chapter.translations) as Translations[]
+    return chapter.translations[avalibelTranslations[0]] as ChapterLanguage
+  }
+
+  export function isAcceptedContentTypeImage(header: string){
+    return new RegExp(/image\/(png|avif|webp|jpeg)|application\/octet-stream/)
+    .test(header)
+  }
+type GradientColor = ColorName[]
+type LevelColor = {[key: number]: ColorName }
+type ProgessColor = ColorName | GradientColor | LevelColor
+
+export interface ProgresBarOptions  {
+  length: number,
+  progress: number,
+  progressColor?: ProgessColor,
+  percentColor?: ColorName | 'auto'
+  color?: ColorName,
+  defaultChar?: string
+  progressChar?: string
+  tipChar?: string
+  startChar?: string
+  label?: string,
+  postfix?: string,
+  showProgress?: boolean
+}
+
+export function progressBar(options: ProgresBarOptions) {
+  const baseChar = options.defaultChar || '━'
+  const progressChar = options.progressChar || baseChar 
+  const baseColor = options.color || 'gray'
+  let progressColor: ColorName = 'green'
+  if(options.progressColor){
+    if(typeof options.progressColor === 'object'){
+      if('lenght' in options.progressColor){
+
+      }else {
+        const keys = Object.keys(options.progressColor)
+        let nearestkey: string = keys[0]
+        let min = Infinity
+        keys.forEach( k => {
+          const m = parseInt(k) - options.progress
+          if(m <= 0){
+            nearestkey = k
+            min = parseInt(k)
+          }
+        })
+        //@ts-ignore
+        progressColor = options.progressColor[nearestkey] || 'green'
+      }
+    }else progressColor =  options.progressColor
+  }
+  let percentColor  = baseColor
+  if(options.percentColor){
+    if(options.percentColor === 'auto'){
+      percentColor = progressColor
+    }else {
+      percentColor = options.percentColor
+    }
+  }
+  const progressLength = Math.floor((Math.max(0, options.progress) * options.length) * 0.01)
+  const tipCharLength = options.tipChar ? Math.max(Math.min(options.tipChar.length, progressLength -1), 0) : 0
+  const startCharLenght = options.startChar ? Math.max(Math.min(options.startChar.length, progressLength -1), 0) : 0
+
+  const output = [ 
+    options.label || '',
+    chalk[progressColor](
+      (options.startChar && progressLength > 0 ? options.startChar.slice(0, startCharLenght) : '') +
+      progressChar.repeat(Math.max(0,  progressLength - tipCharLength - startCharLenght )) +
+      (options.tipChar && progressLength > 0 ? options.tipChar.slice(0, tipCharLength - (startCharLenght > 1 ? startCharLenght : 0)) : '')
+    ),
+    chalk[baseColor](baseChar.repeat(options.length - progressLength)),
+    options.postfix || '',
+    options.showProgress ? ' ' + chalk[percentColor](options.progress.toFixed(1) + '%') : ''
+  ]
+  return output.join('')
+}
+/*
+const options:ProgresBarOptions = {
+  progress: 50,
+  length: 50,
+  tipChar: '>',
+  defaultChar: '━',
+  startChar: '$',
+  percentColor: 'auto',
+  progressChar: '━',
+  showProgress: true,
+  progressColor: {
+    0: 'red',
+    25: 'yellow',
+    40: 'yellowBright',
+    60: 'green',
+    75: 'greenBright',
+    85: 'cyan',
+    90: 'cyanBright'
+  }
+}
+for(let i =0; i <= 100; i+= 10){
+  console.log(progressBar({...options, progress: i}))
+}
+*/
+export function ObjectDiff<T extends Object>(a: T, b: T){
+  let diffC = 0
+  type Key = keyof T
+  Object.keys(diffC).forEach(k=>{
+    diffC += a[<Key>k] === b[<Key>k] ? 1 : 0
+  })
+  return diffC
 }

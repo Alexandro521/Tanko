@@ -25,6 +25,17 @@ export enum SignalsCodes {
     history_section = 453,
     configuration_section = 563,
     search_section = 673,
+    user_list_section = 733,
+    list_add = 734,
+    list_remove = 735,
+    list_create = 736,
+    list_delete = 737,
+    list_conf = 738,
+    list_sync = 739,
+    list_entry_edit = 740,
+    list_create_name = 741,
+    list_create_visibility = 742,
+    list_opt_save = 743,
     next_chapter = 27,
     previous_chapter = 29,
     delete_from_history = 456,
@@ -36,7 +47,7 @@ export enum SignalsCodes {
 
 export enum DownloadFormat {
     pdf = 'pdf',
-    img = 'jpeg',
+    img = 'images',
     zip = 'zip',
     cbz = 'cbz'
 }
@@ -97,4 +108,11 @@ export enum MediaSort {
   UpdatedAtDesc = 'UPDATED_AT_DESC',
   Volumes = 'VOLUMES',
   VolumesDesc = 'VOLUMES_DESC'
+}
+
+export enum UNITS {
+    KB = 1024,
+    MB = 1048576,
+    MINUTE_MILISECONDS = 60000,
+    SECOND_MILISECONDS = 1000
 }
