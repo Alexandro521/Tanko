@@ -32,8 +32,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && cp ./src/database/sqlite/scheme.sql ./dist/database/sqlite/scheme.sql",
-    "install:dev": "rm -rf ./dist; pnpm run build && pnpm add -g './'$(pnpm pack | tail -n 1)",
+    "build": "rm -rf ./dist; tsc && cp ./src/database/sqlite/scheme.sql ./dist/database/sqlite/scheme.sql && cp -r ./src/database/sqlite/patches ./dist/database/sqlite/patches",
+    "install:dev": "pnpm run build && pnpm add -g './'$(pnpm pack | tail -n 1)",
     "dev": "DEV=1 npm run build && node ./dist/index.js",
     "dev:bun": "DEV=1 bun run ./src/index.ts",
     "start": "DEV=0 node ./dist/index.js",
@@ -48,7 +48,8 @@
     "@types/archiver": "8.0.0",
     "@types/bun": "1.4.4",
     "@types/node": "26.6.5",
-    "@types/pdfkit": "0.17.7"
+    "@types/pdfkit": "0.17.7",
+    "@types/semver": "^7.8.0"
   },
   "dependencies": {
     "@alex_521/prompts": "0.2.2",
@@ -64,6 +65,7 @@
     "pdfkit": "0.20.2",
     "playwright": "1.64.1",
     "sanitize-filename": "1.6.4",
+    "semver": "^7.8.6",
     "sharp": "0.35.5",
     "supports-color": "11.0.0",
     "supports-hyperlinks": "4.6.0",
