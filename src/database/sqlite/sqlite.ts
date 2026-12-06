@@ -1,13 +1,15 @@
-import { SQLITE_DATABASE_PATH, RUNTIME_ENV } from '../../const.ts'
+import { DATABASE_VERSION, RUNTIME_ENV, SQLITE_DATABASE_PATH } from '../../const.ts'
+import { sort as versionSort, clean as cleanVersionStr } from 'semver'
 import fs from 'fs'
+import path from 'path'
 import { Notify } from '../../functions/notify.ts'
 import EventEmitter from 'events'
 import type { HistoryObject2, MangaInfo } from '../../types/types.ts'
-import type { 
-    ReadHistoryObject, 
-    UserlistsTable, 
+import type {
+    ReadHistoryObject,
+    UserlistsTable,
     MangaInfoTable,
-    ExtractFnType, 
+    ExtractFnType,
     DateTimeString
 } from '../../types/database.ts'
 import type { TrackerObject } from '../../trackers/local.ts'
@@ -21,13 +23,15 @@ const databaseMultiplexer = {
     "Node": async () => {
         const { DatabaseSync } = await import('node:sqlite')
         const database = new DatabaseSync(SQLITE_DATABASE_PATH, {
-            enableDoubleQuotedStringLiterals: true
+          enableForeignKeyConstraints: true
         })
         return database
     },
     "Bun": async () =>{
         const { Database }=  await import('bun:sqlite')
-        const database = new Database(SQLITE_DATABASE_PATH)
+        const database = new Database(SQLITE_DATABASE_PATH, {
+            create: true
+        })
         return  database
     },
 } as const
@@ -79,35 +83,74 @@ export class AbstractBind extends EventEmitter<AsbtractBindEvents>{
 export class SqliteDB{
     private static instance: SqliteDB
     private database!: AbstractBind
-    private constructor(databaselink: AbstractBind){
-        this.database = databaselink
+    private constructor(database: AbstractBind){
+        this.database = database
     }
     static async getInstance(){
         if(!this.instance){
-            const database = await AbstractBind.new()
-            this.instance = new SqliteDB(database)
-            this.instance.checkDatabaseExists()
+            const db = await AbstractBind.new()
+            this.instance = new SqliteDB(db)
+            this.instance._init()
         }
         return this.instance
     }
-    checkDatabaseExists(){
-        //verify database schema
-        const statement = this.exists("sqlite_master", "type='table' AND name='read_history'")
-        if(statement.has === 0){
-            this._buildDatabase()
-        }
-    }
-    _buildDatabase() {
-        try {
-            const schemePath = new URL('./scheme.sql', import.meta.url)
-            const schemeBuffer = fs.readFileSync(schemePath, 'utf-8')
-            this.database.run(schemeBuffer)
-        } catch (err) {
-            if (err instanceof Error) {
-                Notify.pushError(err)
+    _init(){
+      const masterTable = this.exists("sqlite_master", "type='table' AND name='read_history'")
+      if (!masterTable.has || !this._getTableInfo('patches')) {
+          try {
+              const schemePath = new URL('./scheme.sql', import.meta.url)
+              const schemeBuffer = fs.readFileSync(schemePath, 'utf-8')
+              this.database.run(schemeBuffer)
+          } catch (err) {
+              if (err instanceof Error) {
+                  Notify.pushError(err)
+              }
+          }
+      }
+     //   try {
+            if (this._getTableInfo('patches')) {
+                const patchesURL = new URL('./patches', import.meta.url)
+                const patchesFs = fs.readdirSync(patchesURL)
+                const dbPatchHistory = <{ version: string }[] | null>this.database
+                    .prepare('SELECT version FROM patches')
+                    .all() || []
+                const dbInsertPatch = this.database.prepare('INSERT INTO patches (version) VALUES($DB_V)')
+                const pendingPatches = versionSort(patchesFs.filter(p => {
+                    return !dbPatchHistory.some(db => db.version === cleanVersionStr(p))
+                }))
+                for (let patch of pendingPatches) {
+                    const queryBuff = fs.readFileSync(new URL(path.join('./patches', patch), import.meta.url), { encoding: 'utf-8' })
+                    dbInsertPatch.run({ $DB_V: cleanVersionStr(patch)})
+                    this.database.run(queryBuff)
+                }
+            } else {
+                Notify.pushMessage(
+                    'The database schema is from an earlier version or was not executed correctly; you can obtain the version corresponding to your current version from the project repository.',
+                    'Database Init',
+                    'error'
+                )
             }
-        }
+       /* }catch(e){
+            if(e instanceof Error){
+                Notify.pushMessage(e.message, 'Database Init', 'error')
+            }
+        }*/
     }
+    _getTableInfo(tableName: string) {
+      const statement = this.database
+        .prepare("SELECT * FROM pragma_table_info($table)")
+      const rs = statement.all({ $table: tableName }) as
+        {
+          cid: number,
+          name: string,
+          type: string,
+          notnull: boolean,
+          dflt_value: unknown,
+          pk: boolean
+      }[] | null
+      return rs && rs.length === 0 || !rs ? null : rs
+    }
+
     getReadHistory(order: 'asc' | 'desc' = 'desc') {
         const statement = this.database.prepare(`
         SELECT
@@ -143,7 +186,7 @@ export class SqliteDB{
     }
     getMangaInfoById(mangaId: string){
         const statement = this.database.prepare(`
-            SELECT id as manga_src, title, status, anilist_id, mal_id, create_at FROM mangainfo WHERE id = $manga_id
+            SELECT id, title, status, anilist_id, mal_id, provider, create_at FROM mangainfo WHERE id = $manga_id
         `)
         return statement.get({$manga_id: mangaId}) as MangaInfoTable | undefined
     }
@@ -158,50 +201,49 @@ export class SqliteDB{
     }
     getMangaInfo() {
         const statement = this.database.prepare(`
-            SELECT id, title, status, anilist_id, mal_id, create_at FROM mangainfo
+            SELECT id, title, status, anilist_id, mal_id, provider, create_at FROM mangainfo
         `)
         return statement.all() as MangaInfoTable[]
     }
     getUserListEntries(userListIdOrName: string | number){
-        let constraint = typeof userListIdOrName === 'number' ? 
+        let constraint = typeof userListIdOrName === 'number' ?
         `this.userlist_id = ${userListIdOrName}` :
         `userlists.name = "${userListIdOrName}"`
 
         const statement = this.database.prepare(`
             SELECT
-            this.id as entry_id, 
+            this.id as entry_id,
             userlists.name as list_name,
             mangainfo.id as manga_id,
             title,
             status,
             anilist_id,
             mal_id,
-            alias, 
-            reference_type, 
+            alias,
+            reference_type,
             mangainfo.create_at,
-            added_at 
+            added_at
             from userlistlink as this
             LEFT JOIN userlists on this.userlist_id = userlists.id
             LEFT JOIN mangainfo on this.mangainfo_id = mangainfo.id
             where ${constraint}
         `)
         return statement.all() as {
-            entry_id: number, 
+            entry_id: number,
             title: string,
             list_name: string,
             manga_id: string,
             status: string
             anilist_id: number,
             mal_id: number,
-            alias: string, 
-            reference_type: string, 
+            alias: string,
+            reference_type: string,
             create_at: string,
             added_at: DateTimeString
         }[]
     }
     // getTimeTracks(){
     // }
-
     insertOnHistory(input: HistoryObject2){
         const exists = this.exists('read_history', `chapter_src = '${input.chapter_src}'`)
         const mangaInfoExists = this.exists('mangainfo', `id = '${input.mangainfo.src}'`)
@@ -210,12 +252,12 @@ export class SqliteDB{
             return
         }
         if(!mangaInfoExists.has){
-            this.insertOnMangaInfo(input.mangainfo)
+            this.insertOnMangaInfo(input.mangainfo, input.provider)
         }
         const statement = this.database.prepare(`
-            INSERT INTO read_history 
+            INSERT INTO read_history
             (chapter_index, chapter_src, lang_iso, page_index, pages_read, read_progress, sort_order,chapter_title, manga_provider, mangainfo_id)
-            VALUES 
+            VALUES
             ($chapter_index, $chapter_src, $lang_iso, $page_index, $pages_read, $read_progress, $sort_order,$chapter_title, $provider, $mangainfo_id)`)
         const results = statement.run({
             $chapter_index: input.chapter_index,
@@ -231,10 +273,10 @@ export class SqliteDB{
         })
         return results
     }
-    insertOnMangaInfo(mangaInfo: MangaInfo){
+    insertOnMangaInfo(mangaInfo: MangaInfo, provider: string){
         const statement = this.database.prepare(`
-            INSERT INTO mangainfo (id, title, status, anilist_id, mal_id)
-            VALUES ($manga_id, $title, $status, $anilist_id, $mal_id)
+            INSERT INTO mangainfo (id, title, status, anilist_id, mal_id, provider)
+            VALUES ($manga_id, $title, $status, $anilist_id, $mal_id, $provider)
         `)
         return statement.run({
             $manga_id: mangaInfo.src,
@@ -242,6 +284,7 @@ export class SqliteDB{
             $status: 'reading',
             $anilist_id: mangaInfo.anilistId ?? null,
             $mal_id: null,
+            $provider: provider
         })
     }
     deleteFromMangaInfo(mangaInfoId: string){
@@ -265,7 +308,7 @@ export class SqliteDB{
     // }
     updateUserList(data: UserlistsTable){
         const statement = this.database.prepare(`
-        UPDATE userlists SET name = $name, visibility = $visibility WHERE id = $id    
+        UPDATE userlists SET name = $name, visibility = $visibility WHERE id = $id
         `)
         return statement.run({
             $name: data.name,
@@ -275,7 +318,7 @@ export class SqliteDB{
     }
     insertOnSessionTracker(data: TrackerObject<{manga_id: string, pages_read: number}>[]){
         const query = [`
-        INSERT INTO sessiontracker 
+        INSERT INTO sessiontracker
         (date, start_time, end_time, enlapsed_time, pages_read_count, mangainfo_id)
         VALUES
         `]
@@ -294,11 +337,11 @@ export class SqliteDB{
             UPDATE read_history SET
             chapter_index= $chapter_index,
             lang_iso= $lang_iso,
-            page_index= $page_index, 
+            page_index= $page_index,
             pages_read= $pages_read,
-            read_progress= $read_progress, 
+            read_progress= $read_progress,
             sort_order= $sort_order,
-            chapter_title= $chapter_title, 
+            chapter_title= $chapter_title,
             manga_provider= $provider,
             read_at = CURRENT_TIMESTAMP
             WHERE chapter_src = $chapter_src AND mangainfo_id = $mangainfo_id`)
@@ -314,19 +357,35 @@ export class SqliteDB{
             $chapter_title: input.chapter_title,
             $provider: input.provider
         })
-
     }
     updateMangaInfo(mangainfoId: MangaInfoTable){
-        const statement = this.database.prepare(`
-            UPDATE mangainfo SET title = $title, status = $status, anilist_id = $anilist_id, mal_id = $mal_id WHERE id = $manga_info_id
+       // try{
+            const statement = this.database.prepare(`
+                UPDATE mangainfo 
+                SET 
+                title = $title,
+                status = $status, 
+                anilist_id = $anilist_id, 
+                mal_id = $mal_id, 
+                provider = $provider 
+                WHERE id = $manga_info_id;
         `)
-        return statement.run({
+        const r = statement.run({
             $title: mangainfoId.title,
             $status: mangainfoId.status ?? 'reading',
             $anilist_id: mangainfoId.anilist_id ?? null,
             $mal_id: mangainfoId.mal_id ?? null,
-            $manga_info_id: mangainfoId.id
+            $manga_info_id: mangainfoId.id,
+            $provider: mangainfoId.provider
         })
+        return r
+       /* }catch(e){
+            console.log(e)
+            if(e instanceof Error){
+                Notify.pushError(e)
+                Notify.pushMessage(JSON.stringify(mangainfoId, null, '\t'))
+            }
+        }*/
     }
     addToUserList(userListId: number, mangaInfoId: string, type: 'manga' | 'chapter' = 'manga', alias: string | null = null){
         const statement = this.database.prepare(`
@@ -336,7 +395,7 @@ export class SqliteDB{
         return statement.run({
             $userlist_id: userListId,
             $mangainfo_id: mangaInfoId,
-            $alias: alias, 
+            $alias: alias,
             $reference_type: type
         })
     }
