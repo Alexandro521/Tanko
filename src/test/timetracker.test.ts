@@ -17,7 +17,7 @@ for(let i = 0; i < 10; i++){
     await new Promise((resolve) => setTimeout(resolve, Math.max(300, randomInt(500))))
 }
 test('timeTracker', () => {
-    expect(db.insertOnMangaInfo(testMangaInfo)).toHaveProperty('changes', 1)
+    expect(db.insertOnMangaInfo(testMangaInfo, 'mangadex')).toHaveProperty('changes', 1)
     const stack = time.stop('test')
     expect(stack).toBeDefined()
     expect(stack!.length).toBe(10)
