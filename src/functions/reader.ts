@@ -59,6 +59,12 @@ export class PagesControl {
           }
       }
     })
+    this.net.event.on('abort', rid => {
+      const info = this.net.get(rid);
+      if (info) {
+        this.imgStorage.delete(info.url)
+      }
+    })
   }
   pagePreFetch(range = 5, estrategy: ImgPreloadingStrategy, headers: Headers){
     let candidates: ChapterPage[];
@@ -127,10 +133,9 @@ export class PagesControl {
       if (!isImageInStorage.buffer || props.invalidateCache) {
         if (!this.net.has(imageSrc) || props.invalidateCache){
           this.net.pushRequest(imageSrc, {headers})
-        }
+        } 
         const rid = this.net.getRid(imageSrc)!
-        
-        if ( await this.net.waitFor(rid) && this.net.getStatus(rid)! === RequestStatus.resolve) {
+        if (await this.net.waitFor(rid) && this.net.getStatus(rid)! === RequestStatus.resolve) {
           const arrayBuffer = await (this.net.read(rid, false)).arrayBuffer()
           this.imgStorage.add(imageSrc, arrayBuffer)
         } else {
@@ -152,25 +157,12 @@ export class PagesControl {
       if (e instanceof Error) {
         if(e.name !== 'AbortError'){
           Notify.pushError(e);
-          return true
         }
         else {
           Notify.pushError(new Error('Abort Error'))
         }
-        return false
       }
-    }
-  }
-  aborLoading(){
-    try{
-      const info = this.net.getByUrl(this.currenPage.src)
-      if(info){
-        if(info.status === RequestStatus.pendding){
-          this.net.abort(info.rid)
-        }
-      }
-    }catch(e){
-
+      return false
     }
   }
   renderPage(pageIndex: number) {
