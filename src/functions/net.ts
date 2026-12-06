@@ -37,7 +37,8 @@ export enum NET_MESSAGE_CODES {
     REJECT = 4,
     RESOLVE = 5,
     SENDDING = 6,
-    DELETE = 7
+    DELETE = 7,
+    ABORTED = 8
 }
 type NetEvent = {
     'resolve': [rid: number, contentlength: number],
@@ -49,7 +50,7 @@ type NetInternalEvent = {
     'push_queu': [],
     'push_queu_atemporal': [],
     'request_resolve': [rid: number, contentLength: number],
-    'request_reject': [rid: number, message: string]
+    'request_reject': [rid: number, code: NET_MESSAGE_CODES]
 }
 /**
  * @type Middleware
@@ -150,20 +151,13 @@ export class NetRegister {
     has(rid: number){
         return this.requestMap.has(rid)
     }
+    forEach(fn: (reqInfo: RequestInfo, rid: number)=>void ){
+        this.requestMap.forEach(fn)
+    }
     delete(rid: number){
         this.requestMap.delete(rid)
     }
     free() {
-        for (const rid of this.requestMap.keys()) {
-            const req = this.requestMap.get(rid)!
-            try {
-                req.abortCtl.abort()
-            } catch (e) {
-                if(e instanceof Error){
-                    Notify.pushError(e)
-                }
-             }
-        }
         this.requestMap.clear()
         this.urlMap.clear()
     }
@@ -219,8 +213,8 @@ export class Net{
                 this._processQueue()
             }
         })
-        this.internalEvent.on('request_reject', (rid, message)=> {
-            if(!message.startsWith('AbortError')){
+        this.internalEvent.on('request_reject', (rid, code)=> {
+            if(code !== NET_MESSAGE_CODES.ABORTED){
                 this.requestRetrieve(rid)
             }else {
                 this.register.delete(rid)
@@ -287,7 +281,7 @@ export class Net{
     }
     private requestRetrieve(rid: number) {
         const data = this.register.get(rid)!
-        if (data.retrieves < this.maxRetries) {
+        if (data && data.retrieves < this.maxRetries) {
             data.retrieves += 1
             this.register.set(rid, data)
             this.requestQueue.push(rid)
@@ -314,10 +308,9 @@ export class Net{
                         this.internalEvent.emit('request_resolve', rid, contentLenght)
                         resolve(rid)
                     })
-                    .catch((err)=>{
-                        let msg = ''
-                        if(err instanceof Error) msg = err.name + ': ' + err.message
-                        this.internalEvent.emit('request_reject', rid, msg)
+                    .catch( _=>{
+                        const code = this.register.getStatus(rid) === RequestStatus.aborted ? NET_MESSAGE_CODES.ABORTED : NET_MESSAGE_CODES.REJECT
+                        this.internalEvent.emit('request_reject', rid, code)
                         resolve(rid)
                     })
                 })
@@ -432,10 +425,15 @@ export class Net{
         return rid !== undefined
     }
     free(){
-        this.register.free()
+        this.stopQueue()
+        this.register.forEach((_, rid)=>{
+            this.abort(rid)
+        })
         this.storage.free()
+        this.register.free()
         this.requestQueue = new CyclicArray()
         this.temporal.stopAll()
+        this.resumeQueue()
     }
     read(rid: number, destroy?: boolean) {
         const requestInfo = this.register.get(rid)
@@ -474,9 +472,7 @@ export class Net{
                 try{
                     req.abortCtl.abort(reason)
                 }catch(e){
-                    if(e instanceof Error){
-                        e.message
-                    }
+                    //do nothing
                 }
             } else {
                 this.requestQueue.popAt(index)
