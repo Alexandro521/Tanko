@@ -183,7 +183,7 @@ export async function makeDir(root: string, ...paths: string[]) {
   const absolutePath = path.join(root, ...sanitizePaths)
   await fs.mkdir(
     absolutePath,
-    { recursive: true }
+    { recursive: true, mode: 0o700 }
   )
   return absolutePath
 }

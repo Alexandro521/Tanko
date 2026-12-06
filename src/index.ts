@@ -34,7 +34,7 @@ async function createPathIfNotExists(path: string){
       await fsp.access(path)
       resolve(path)
     }catch(e){
-      await fsp.mkdir(path, {recursive: true})
+      await fsp.mkdir(path, {recursive: true, mode: 0o700})
       resolve(path)
     }
   })

@@ -109,7 +109,7 @@ class Queries {
 }
 
 export class AniList implements TrackerIntegration{
-    private static tokenpath = path.join(DATA_DEFAULT_DIR, 'anilist_token')
+    private static tokenpath = path.join(DATA_DEFAULT_DIR, '.anilist_token')
     private endPoint = 'https://graphql.anilist.co'
     private token:string | undefined = undefined
     private static singletonInstance: AniList
@@ -179,7 +179,7 @@ export class AniList implements TrackerIntegration{
                     title: chalk.blueBright(lang.auth_successful),
                     type: NotifyType.event
                 })
-                await fsPromise.writeFile(AniList.tokenpath, prompt.token)
+                await fsPromise.writeFile(AniList.tokenpath, prompt.token, {mode: 0o600})
                 break
             } else {
                 this.token = undefined
