@@ -18,7 +18,7 @@ export class MangaKatana implements MangaProvider {
     this.customHeaders = headers;
     this.axios = new Axios({
       baseURL: this.baseUrl,
-      headers: headers.toJSON()
+      headers: Object.fromEntries(headers.entries())
     })
   }
   async search(query: string): Promise<MangaInfo[]> {

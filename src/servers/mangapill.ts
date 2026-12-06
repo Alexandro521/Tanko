@@ -18,7 +18,7 @@ export class MangaPill implements MangaProvider {
         this.customHeaders = headers
         this.axios = new Axios({
             baseURL: 'https://mangapill.com/',
-            headers: headers.toJSON()
+            headers: Object.fromEntries(headers.entries())
         })
     }
     async search(query: string): Promise<MangaInfo[]> {
