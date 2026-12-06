@@ -290,6 +290,8 @@ export class Downloader  {
                 await this.images(fprops, fromCache)
                 break
         }
+        //delay to make sure the file is written to disk before emitting done event
+        await new Promise(resolve => setTimeout(resolve, 1000))
         this.event.emit('done', props.format, '', 3)
         }catch(e){
             if(e instanceof Error){
