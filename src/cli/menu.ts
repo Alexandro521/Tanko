@@ -525,9 +525,7 @@ async function displayUserList(list: UserlistsTable) {
           (<Choice[]>promptObject.choices).shift()
         }
         const options = await prompts(promptObject)
-        if (!options.target || options.target === SignalsCodes.exit) {
-          break
-        }
+        if (!options.target || options.target === SignalsCodes.exit) break
         switch (options.target) {
           case SignalsCodes.resume_read: {
             try{
@@ -562,10 +560,12 @@ async function displayUserList(list: UserlistsTable) {
             break
           }
           case SignalsCodes.get_chapters_list: {
-            if(historyIndex > -1){
-              await loadProviderByName(history[historyIndex].manga_provider)
+            const mangaInfo = historyIndex > -1 ? history[historyIndex].manga_provider :  DB.getMangaInfoById(target.manga_id)?.provider
+            if (mangaInfo && await loadProviderByName(mangaInfo as ServerName)) {
+              await sectionChapterList(
+                CONF.conf_provider.providerInstance,
+                { src: target.manga_id, title: target.title })
             }
-            await sectionChapterList(CONF.conf_provider.providerInstance, {src: target.manga_id, title: target.title})
             break
           }
         }
