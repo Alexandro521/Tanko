@@ -1,4 +1,4 @@
-import { DATABASE_VERSION, RUNTIME_ENV, SQLITE_DATABASE_PATH } from '../../const.ts'
+import { RUNTIME_ENV, SQLITE_DATABASE_PATH } from '../../const.ts'
 import { sort as versionSort, clean as cleanVersionStr } from 'semver'
 import fs from 'fs'
 import path from 'path'
