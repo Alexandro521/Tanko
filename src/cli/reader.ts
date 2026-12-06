@@ -92,10 +92,17 @@ export async function terminalReader(props: ReaderProps){
       FIT_MODE: CONFIGURATION.settings.reader_imgFit,
     }
 
+    const mangaProvider = CONFIGURATION.conf_provider.providerInstance
     const FROM_HISTORY = 'chapter_src' in props.context
-    const MANGA_INFO =  FROM_HISTORY ? (<HistoryObject2> props.context ).mangainfo : <MangaInfo>props.context
-    let ANILIST_ID;
+    const MANGA_INFO = FROM_HISTORY ? (<HistoryObject2>props.context).mangainfo : <MangaInfo>props.context
 
+    const _dbMangaInfo = DATABASE.getMangaInfoById(MANGA_INFO.src)
+    if (_dbMangaInfo && mangaProvider.name !== _dbMangaInfo.provider) {
+      _dbMangaInfo.provider = mangaProvider.name
+      DATABASE.updateMangaInfo(_dbMangaInfo)
+    }
+    
+    let ANILIST_ID;
     if(typeof MANGA_INFO.anilistId === 'string' && MANGA_INFO.anilistId.length > 0){
       ANILIST_ID = parseInt(MANGA_INFO.anilistId) 
       MANGA_INFO.anilistId = ANILIST_ID
@@ -104,7 +111,6 @@ export async function terminalReader(props: ReaderProps){
       MANGA_INFO.anilistId = ANILIST_ID
     } 
 
-    const mangaProvider = CONFIGURATION.conf_provider.providerInstance
     const pagesController = new PagesControl();
     const chapterController = new ChapterControl(props.chapters, props.startIndex, props.lang, mangaProvider);
 
@@ -324,7 +330,7 @@ export async function terminalReader(props: ReaderProps){
 
       process.stdout.write(`${ansi.cursorForward(titleCenter)}${mangaTitle}\n`)
       process.stdout.write(`${ansi.cursorForward(chapterTitleCenter)}${chapterTitle}\n`)
-      process.stdout.write(`${ansi.cursorForward(centerStats)}${stats}\n`)
+      process.stdout.write(`${ansi.cursorForward(centerStats)}${stats}`)
       return 3
     }
 
@@ -504,7 +510,7 @@ export async function terminalReader(props: ReaderProps){
         if(readStack){
           DATABASE.insertOnSessionTracker(readStack)
         }
-        
+        if(LOADER.isSpinning) LOADER.stop()
         process.removeListener('SIGWINCH', SIGWINCH_HANDLER)
         process.stdout.write(ansi.cursorShow)
         TerminalControl.exitRawMode(keyPressHandle);
@@ -547,7 +553,7 @@ export async function terminalReader(props: ReaderProps){
         }
         return
       }
-      else if (keyName === 'f12') {
+      else if (keyName === 'f12' || keyName === 'f10') {
         CTL_FLAGS.DEBUG = !CTL_FLAGS.DEBUG
         await render()
         return
