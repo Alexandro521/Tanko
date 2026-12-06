@@ -65,3 +65,14 @@ ON UPDATE CASCADE
 ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS history_mangainfo_index ON read_history(mangainfo_id);
+
+CREATE TABLE IF NOT EXISTS patches (
+	id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	version TEXT NOT NULL DEFAULT "1.0.0"
+);
+
+
+
+
+
+
