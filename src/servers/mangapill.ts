@@ -82,8 +82,23 @@ export class MangaPill implements MangaProvider {
         })
         return pages
     }
-    getPopulars(): Promise<MangaInfo[]> {
-        throw new Error("Method not implemented.");
+    async getPopulars(): Promise<MangaInfo[]> {
+        const doc = await this.axios.get('/')
+        const $ = cheerio.load(doc.data)
+        const results: MangaInfo[] = new Array()
+        $('div.container.py-4').last().find('div.grid > div').each((_, root) => {
+            const src = $(root).find('a').attr('href')!
+            const coverImage = $(root).find('a img').attr('data-src')!
+            const title = $(root).find('div a div').text().trim()
+            results.push(
+                {
+                    src,
+                    title,
+                    coverImage,
+                }
+            )
+        })
+        return results
     }
     async getLastMangas(): Promise<MangaInfo[]> {
         const res = await this.axios.get('/chapters')
@@ -109,10 +124,3 @@ export class MangaPill implements MangaProvider {
     }
 
 }
-/*
-const instance = new MangaPill()
-const search = await instance.search('one piece')
-const chapters = await instance.getChapterList(search[0].src)
-const pages = await instance.getLastMangas()
-console.log(JSON.stringify(pages, null, '\t'))
-*/
