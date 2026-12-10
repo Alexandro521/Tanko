@@ -3,14 +3,18 @@ import path from "path";
 import fs from "fs/promises"
 import sanitize from "sanitize-filename";
 import { stdout } from "node:process";
-import type { DateString, DateTimeString, TimeString } from "./types/database.js";
 import axios from "axios"
 import ansi from 'ansi-escapes'
-import pkgInfo from "../package.json" with {type: 'json'}
 import { Notify, NotifyType } from "./functions/notify.ts"
 import chalk, { type ColorName } from "chalk"
 import supportsHyperlinks from "supports-hyperlinks"
-
+import userAgents from './json/user_agents.json' with {type: "json"}
+import { randomInt } from "node:crypto";
+import { TANKO_META } from "./const.ts";
+import { lt } from "semver";
+export const getUserAgent = () => {
+   return userAgents.agents[randomInt(userAgents.agents.length)]
+}
 export function timeDiff(time: number) {
   const currentTime = new Date();
   const readTime = new Date();
@@ -313,20 +317,20 @@ export async function versionChecker() {
     try {
         const res = await axios.get('https://registry.npmjs.org/tanko')
         const versions = Object.keys(res.data.versions)
-        const lastVersion = versions[versions.length - 1]
+        const regitryVersion = versions[versions.length - 1]
         const releaseUrl = 'https://github.com/Alexandro521/Tanko/releases'
         const link = supportsHyperlinks.stdout ? ansi.link(chalk.underline.blueBright('releases'), releaseUrl) : chalk.underline.blueBright(releaseUrl)
-        if (pkgInfo.version !== lastVersion) {
+        if (lt(TANKO_META.version, regitryVersion)) {
             const message = `
 A new version of Tanko is available!
-${chalk.redBright(pkgInfo.version)} ${chalk.blueBright('→')} ${chalk.greenBright(lastVersion)}
+${chalk.redBright(TANKO_META.version)} ${chalk.blueBright('→')} ${chalk.greenBright(regitryVersion)}
 Run: ${chalk.blueBright('$pnpm add -g tanko')} to update to the latest version and enjoy the new features.
 
 Go to ${link} to view the release notes`
         const notify = Notify.getInstace()
 
             notify.push({
-                title: `Update avalible ${lastVersion}`,
+                title: `Update avalible ${regitryVersion}`,
                 type: NotifyType.message,
                 message
             })
@@ -418,30 +422,7 @@ export function progressBar(options: ProgresBarOptions) {
   ]
   return output.join('')
 }
-/*
-const options:ProgresBarOptions = {
-  progress: 50,
-  length: 50,
-  tipChar: '>',
-  defaultChar: '━',
-  startChar: '$',
-  percentColor: 'auto',
-  progressChar: '━',
-  showProgress: true,
-  progressColor: {
-    0: 'red',
-    25: 'yellow',
-    40: 'yellowBright',
-    60: 'green',
-    75: 'greenBright',
-    85: 'cyan',
-    90: 'cyanBright'
-  }
-}
-for(let i =0; i <= 100; i+= 10){
-  console.log(progressBar({...options, progress: i}))
-}
-*/
+
 export function ObjectDiff<T extends Object>(a: T, b: T){
   let diffC = 0
   type Key = keyof T
@@ -449,4 +430,14 @@ export function ObjectDiff<T extends Object>(a: T, b: T){
     diffC += a[<Key>k] === b[<Key>k] ? 1 : 0
   })
   return diffC
+}
+
+export const lexicographicSort = (a:string, b:string) =>{
+    const minLength = Math.min(a.length, b.length)
+    let e = 0
+    for(let i = 0; i < minLength; i++){
+        e = a.charCodeAt(i) - b.charCodeAt(i)
+        if(e !== 0) break
+    }
+    return e
 }
