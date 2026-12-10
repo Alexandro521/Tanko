@@ -20,7 +20,7 @@ import { ChapterSelect } from "./components/chapterList.ts"
 import {SqliteDB} from "../database/sqlite/sqlite.ts"
 import EventEmitter from "node:events"
 import { getIi8n } from "../functions/lang.ts"
-
+import { stripVTControlCharacters } from 'node:util'
 interface RenderProps {
   invalidateCache: boolean, 
   forceReload: boolean
@@ -316,21 +316,21 @@ export async function terminalReader(props: ReaderProps){
 
     const renderHeader = ()=>{
       const chapterInfo = chapterController.getChapterInfo()
-      const chapterTitle =  slice(chapterInfo.title ?? '', stdout.columns)
-      const mangaTitle = slice(MANGA_INFO.title, stdout.columns)
+      const chapterTitle = slice(stripVTControlCharacters(chapterInfo.title ?? ''), stdout.columns)
+      const mangaTitle = slice(stripVTControlCharacters(MANGA_INFO.title), stdout.columns)
       const stats =slice([
         `${pagesController.index+1}/${pagesController.PagesLength}`,
         `${pagesController.readProgress.toFixed(1)}%`,
         `${ANILIST_ID}`
       ].join(" ⏺ "), stdout.columns)
 
-      const centerStats = centerX(stats.length, process.stdout.columns)
-      const titleCenter = centerX(MANGA_INFO.title.length, process.stdout.columns)
-      const chapterTitleCenter = centerX(chapterTitle.length, process.stdout.columns)
+      const statsPosition = centerX(stats.length, process.stdout.columns)
+      const titlePosition = centerX(MANGA_INFO.title.length, process.stdout.columns)
+      const chTitlePosition = centerX(chapterTitle.length, process.stdout.columns)
 
-      process.stdout.write(`${ansi.cursorForward(titleCenter)}${mangaTitle}\n`)
-      process.stdout.write(`${ansi.cursorForward(chapterTitleCenter)}${chapterTitle}\n`)
-      process.stdout.write(`${ansi.cursorForward(centerStats)}${stats}`)
+      process.stdout.write(`${ansi.cursorForward(titlePosition)}${mangaTitle}\n`)
+      process.stdout.write(`${ansi.cursorForward(chTitlePosition)}${chapterTitle}\n`)
+      process.stdout.write(`${ansi.cursorForward(statsPosition)}${stats}`)
       return 3
     }
 
