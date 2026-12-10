@@ -1,14 +1,13 @@
 import path from "path"
 import os from "os"
 import ansi from 'ansi-escapes'
-import type {BrowserContextOptions, LaunchOptions} from "playwright"
+import type { LaunchOptions } from "playwright"
 import gradient from "gradient-string"
 import chalk from "chalk"
-import userAgents from './json/user_agents.json' with {type: "json"}
-import { randomInt } from "crypto"
 import supportsHyperlinks from "supports-hyperlinks"
-import { getRuntimeEnvironment } from "./utils.ts"
 import { Storage } from "./shared.ts"
+import pkgInfo from "../package.json" with {type: 'json'}
+
 export const BASE_DIR = path.resolve(os.homedir(), 'tanko')
 export const DOWNLOADS_DEFAULT_DIR = path.resolve(BASE_DIR, 'downloads')
 export const CONFIG_FILE_PATH = path.resolve(BASE_DIR, 'config_v2.json')
@@ -20,7 +19,7 @@ export const BROWSER_STORAGE_FILE = path.resolve(BROWSER_STORAGE_PATH, 'storage.
 export const ISSUES_REPO = "https://github.com/Alexandro521/Tanko/issues"
 export const PRIMARY_COLOR = '#bf78fa'
 export const SQLITE_DATABASE_PATH = path.join(DATA_DEFAULT_DIR, 'tanko_sqlite_database')
-export const RUNTIME_ENV = getRuntimeEnvironment()
+export const TANKO_META = pkgInfo;
 export const WELCOME_MESSAGE = gradient(['#84b7fa', PRIMARY_COLOR]).multiline(`
   ████████╗ █████╗ ███╗   ██╗██╗  ██╗ ██████╗ 
   ╚══██╔══╝██╔══██╗████╗  ██║██║ ██╔╝██╔═══██╗
@@ -58,16 +57,7 @@ export const LAUNCH_OPTIONS:LaunchOptions = {
     'network.http.max-connections': 64,
   }
 }
-export const GET_USER_AGENT = () => {
-   return userAgents.agents[randomInt(userAgents.agents.length)]
-}
-export const BROWSER_CONTEXT_OPTIONS:BrowserContextOptions = {
-  javaScriptEnabled: true,
-  reducedMotion: 'reduce',
-  screen: { width: 1280, height: 720 },
-  locale: 'es',
-  userAgent: userAgents.agents[randomInt(userAgents.agents.length)]
-}
+
 const link = supportsHyperlinks.stdout ? ansi.link(chalk.underline.blueBright('issue'), ISSUES_REPO) : chalk.underline.blueBright(ISSUES_REPO)
 export const FIRST_INIT_MESSAGE = `
 Welcome to Tanko! It's been several months since I last updated this tool,
