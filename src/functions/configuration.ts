@@ -1,13 +1,14 @@
 import { mangaServerRegister, type Client } from "../servers/port.ts";
 import type { Settings, MangaProvider, ProviderConfInterface, ServerName, TrackerInterface, TrackerNames } from "../types/types.ts";
 import type { Browser,  BrowserContext, Page} from 'playwright'
-import { BROWSER_CONTEXT_OPTIONS, BROWSER_STORAGE_FILE, CONFIG_FILE_PATH, DOWNLOADS_DEFAULT_DIR, LAUNCH_OPTIONS } from "../const.ts";
+import { BROWSER_STORAGE_FILE, CONFIG_FILE_PATH, DOWNLOADS_DEFAULT_DIR, LAUNCH_OPTIONS } from "../const.ts";
 import fs from "fs";
 import { LANGUAGE_REGISTER, type LanguageInterface, type AvalibleLanguageInterface } from "./lang.ts";
 import fsPromise from "fs/promises";
 import EventEmitter from "events";
 import { Notify } from "./notify.ts";
 import { AniList } from "../trackers/anilist.ts";
+import { getUserAgent } from "../utils.ts";
 import ora from "ora";
 const loader = ora()
 
@@ -314,13 +315,13 @@ class BrowserConfiguration {
                     const browser = await launcher.launch({
                         ...LAUNCH_OPTIONS,
                     });
-                    const browserContext = await browser.newContext(
-                        {
-                            ...BROWSER_CONTEXT_OPTIONS,
-                            baseURL: 'leercapitulo.org'
-                        }
-
-                    )
+                    const browserContext = await browser.newContext({
+                            javaScriptEnabled: true,
+                            reducedMotion: 'reduce',
+                            screen: { width: 1280, height: 720 },
+                            locale: 'es',
+                            userAgent: getUserAgent(),
+                        })
                     this.browser = browser
                     this.context = browserContext
                     browser.once('context', () => {

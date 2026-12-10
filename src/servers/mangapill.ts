@@ -1,8 +1,7 @@
-import { Axios, AxiosHeaders } from "axios";
+import { Axios } from "axios";
 import type { Chapter, ChapterLanguage, ChapterPage, MangaInfo, MangaProvider, ServerName } from "../types/types.js";
-import { GET_USER_AGENT } from "../const.ts";
 import * as cheerio from "cheerio"
-import { extractChapterNumber } from "../utils.ts";
+import { extractChapterNumber, getUserAgent } from "../utils.ts";
 
 export class MangaPill implements MangaProvider {
     readonly customHeaders!: Headers;
@@ -14,7 +13,7 @@ export class MangaPill implements MangaProvider {
         headers.set('Accept-Encoding', 'gzip, deflate, br, zstd')
         headers.set('Accept','text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8')
         headers.set('Referer', 'https://mangapill.com/')
-        headers.set('User-Agent',GET_USER_AGENT())
+        headers.set('User-Agent',getUserAgent())
         this.customHeaders = headers
         this.axios = new Axios({
             baseURL: 'https://mangapill.com/',

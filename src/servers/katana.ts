@@ -1,8 +1,7 @@
 import { Axios, AxiosHeaders } from "axios";
 import * as cheerio from "cheerio";
 import type { Chapter, ChapterLanguage, ChapterPage, MangaInfo, MangaProvider, ServerName } from "../types/types.ts";
-import { GET_USER_AGENT } from "../const.ts";
-import { extractChapterNumber, sortChapterList } from "../utils.ts";
+import { extractChapterNumber, sortChapterList, getUserAgent } from "../utils.ts";
 
 export class MangaKatana implements MangaProvider {
   readonly customHeaders!: Headers;
@@ -11,7 +10,7 @@ export class MangaKatana implements MangaProvider {
   private axios!: Axios
   constructor() {
     const headers = new Headers()
-    const agent = GET_USER_AGENT()
+    const agent = getUserAgent()
     headers.set('User-Agent', agent)
     headers.set('Origin', 'https://mangakatana.com')
     headers.set('Host', 'mangakatana.com')
@@ -23,7 +22,7 @@ export class MangaKatana implements MangaProvider {
   }
   async search(query: string): Promise<MangaInfo[]> {
     const headers = new Headers()
-    const agent = GET_USER_AGENT()
+    const agent = getUserAgent()
     headers.set('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8')
     headers.set('User-Agent', agent)
     headers.set('Origin', 'https://mangakatana.com')

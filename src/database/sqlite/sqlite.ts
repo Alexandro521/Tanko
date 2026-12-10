@@ -1,4 +1,4 @@
-import { RUNTIME_ENV, SQLITE_DATABASE_PATH } from '../../const.ts'
+import { SQLITE_DATABASE_PATH } from '../../const.ts'
 import { sort as versionSort, clean as cleanVersionStr } from 'semver'
 import fs from 'fs'
 import path from 'path'
@@ -13,7 +13,7 @@ import type {
     DateTimeString
 } from '../../types/database.ts'
 import type { TrackerObject } from '../../trackers/local.ts'
-
+import { getRuntimeEnvironment } from '../../utils.ts'
 export type SupporRuntime = keyof typeof databaseMultiplexer
 export type DatabaseRuntime = ExtractFnType<typeof databaseMultiplexer[SupporRuntime]>
 export type BunDB = ExtractFnType<typeof databaseMultiplexer['Bun']>
@@ -42,16 +42,18 @@ type AsbtractBindEvents = {
     'unsuported': []
 }
 
+const runtime = getRuntimeEnvironment()
+
 export class AbstractBind extends EventEmitter<AsbtractBindEvents>{
     database!: DatabaseRuntime
     protected constructor() {
         super()
         const supportsRuntimes = Object.keys(databaseMultiplexer);
-        if (!supportsRuntimes.includes(RUNTIME_ENV)) {
+        if (!supportsRuntimes.includes(runtime)) {
             this.emit('unsuported')
             return
         }
-        databaseMultiplexer[RUNTIME_ENV as SupporRuntime]().then((db)=>{
+        databaseMultiplexer[runtime as SupporRuntime]().then((db)=>{
             this.database = db
             this.emit('load')
         }).catch(() => {
@@ -67,10 +69,10 @@ export class AbstractBind extends EventEmitter<AsbtractBindEvents>{
         })
     }
     run(query: string){
-        if(RUNTIME_ENV === 'Bun'){
+        if(runtime === 'Bun'){
             const db = this.database as BunDB
             db.run(query)
-        }else if(RUNTIME_ENV === 'Node'){
+        }else if(runtime === 'Node'){
             const db = this.database as NodeDB
             db.exec(query)
         }
