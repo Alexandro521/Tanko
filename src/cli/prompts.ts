@@ -14,11 +14,18 @@ import { fuzzyMatch } from "../utils.ts";
 import { UserLists } from "../functions/userlists.ts";
 import sanitize from "sanitize-filename";
 import type { UserlistsTable } from "../types/database.js";
+import { providerManager, type Provider } from "../servers/manager.ts";
+import { stripVTControlCharacters } from "node:util";
+import supportsHyperlinks from "supports-hyperlinks";
 
 const instance = await Configuration.getInstance()
 const notify = Notify.getInstace()
-let { configuration,generics_words, main_sections, chapter_access_options } = await instance.getLanguageInterface()
+let { configuration, generics_words, main_sections, chapter_access_options } = await instance.getLanguageInterface()
 
+const sectionTitle = (title: string, root?: string) => {
+  const s = root ? `${root} > ${title}` : title
+  return stripVTControlCharacters(s)
+}
 instance.on('updatelanguage', async (langInterface) => {
     const lang = langInterface
     configuration = lang.configuration
@@ -195,10 +202,17 @@ const OptionsFactory = () => {
         cancel: {
             title: 'Cancel',
             value: SignalsCodes.exit
-        }
+        },
+      provider_update: {
+        title: 'Update',
+        value: SignalsCodes.provider_update
+      },
+      provider_uninstall: {
+        title: 'Uninstall',
+        value: SignalsCodes.provider_uninstall
+      }
     }
 }
-
 type SelectMode = 'autocomplete' | 'select'
 const SectionPrompt = (title: string, choices: Choice[], hint = '', index: number, type: SelectMode = 'autocomplete'): PromptObject<'target'> => {
     clearScreen()
@@ -235,10 +249,8 @@ const SectionPrompt = (title: string, choices: Choice[], hint = '', index: numbe
             })
             return filter.sort((a, b) => b.factor - a.factor).map((e) => choices[e.index])
         },
-        onClose: () => {
-            //  process.stdout.write(ansi.clearViewport)
-        }
-
+      onClose: () => {
+      }
     }
 }
 // [Principal Sections]
@@ -807,6 +819,91 @@ export const UserlistConfigPrompt = async (list: UserlistsTable) => {
             loop = false;
         }
         break
+      }
+    }
+  }
+}
+export async function providerListManagment() {
+  const mng = new providerManager();
+  const $ = OptionsFactory();
+  const versionMap = await mng.getAvalibleUpdate()
+  while (true) {
+    const installed = mng.getInstalled() || [];
+    const providersChoices: Choice[] = installed.map((e) => {
+      const hasUpdate = versionMap?.get(e.name)
+      return {
+      title: e.name,
+      description: hasUpdate ? chalk.green(`Update available - ${versionMap!.get(e.name)!}`) : e.version,
+      value: e,
+    }
+  });
+    providersChoices.push($.exit);
+    const providerSelect = await prompts(
+      SectionPrompt("Managment", providersChoices, "", 0, "select"),
+    );
+    if (!providerSelect.target || providerSelect.target === SignalsCodes.exit) break;
+    const targetProvider = <Provider>providerSelect.target;
+    while (true) {
+      const action = await prompts(
+        SectionPrompt(
+          sectionTitle(targetProvider.name),
+          [$.provider_update, $.provider_uninstall, $.exit],
+          targetProvider.version,
+          0,
+          "select",
+        ),
+      );
+      try {
+        if (!action.target || action.target === $.exit) break;
+        else if (action.target === $.provider_update.value) {
+          await mng.updateProvider(targetProvider);
+        } else if (action.target === $.provider_uninstall.value) {
+          mng.removeProvider(targetProvider.name);
+          Notify.pushMessage(
+            `${targetProvider.name} has been uninstalled`,
+            "",
+            "event",
+          );
+          break;
+        }
+      } catch (e) {
+        if (e instanceof Error) Notify.pushError(e);
+      }
+    }
+  }
+}
+export async function providerRepositoryPrompt() {
+  while (true) {
+    try{
+      const mng = new providerManager()
+      const regist = await mng.getRegistry()
+      const installed = mng.getInstalled()
+      const updateMap = await mng.getAvalibleUpdate()
+      const githubBase = 'https://github.com/'
+      const choices: Choice[] = regist.providers.map(e => {
+        const isInstalled = installed.some(c => c.name === e.name)
+        const needUpdate = updateMap && updateMap.has(e.name)
+        const desc = chalk.green(needUpdate ? ` - Update available - ${e.version}` : isInstalled ? ' - Installed' : '')
+        return {
+          title: e.name + desc,
+          value: e,
+          description:
+            `version: ${e.version}\n\tneed browser: ${e.need_browser}\n\tlanguage: ${e.languages.join(",")}` +
+            `\n\tstatus: ${e.status}\n\t` +
+            (supportsHyperlinks.stdout
+              ? `author: ${ansi.link(e.author.name, githubBase + e.author.github)}`
+              : `author: ${e.author.name}\tgithub: ${githubBase + e.author.github}`)
+        }
+      })
+      const prompt = await prompts(SectionPrompt(regist.name, choices,regist.version, 0, 'select'))
+      if( prompt.target ){
+        const data = <Provider> prompt.target
+        await mng.downloadProvider(data)
+        Notify.pushMessage(`${data.name} has been installed`, '', 'event')
+      } else break
+    }catch(e){
+      if(e instanceof Error){
+        Notify.pushError(e)
       }
     }
   }
