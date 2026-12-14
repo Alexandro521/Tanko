@@ -1,5 +1,5 @@
+const mangaServerRegister = ['']
 import { Command, Option } from "commander";
-import { mangaServerRegister } from "../servers/port.ts";
 import type { Chapter, MangaInfo } from "../types/types.js";
 import { Downloader } from "../functions/downloader.ts";
 import { dowloadProgress } from "./indicators.ts";
