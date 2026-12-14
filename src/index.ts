@@ -8,6 +8,7 @@ import {
   DATA_DEFAULT_DIR,
   DOWNLOADS_DEFAULT_DIR,
   FIRST_INIT_MESSAGE,
+  PROVIDERS_DIR,
   WELCOME_MESSAGE
 } from './const.ts'
 import { Configuration } from './functions/configuration.ts';
@@ -46,7 +47,8 @@ try {
     createPathIfNotExists(BASE_DIR),
     createPathIfNotExists(DOWNLOADS_DEFAULT_DIR),
     createPathIfNotExists(DATA_DEFAULT_DIR),
-    createPathIfNotExists(BROWSER_STORAGE_PATH)
+    createPathIfNotExists(BROWSER_STORAGE_PATH),
+    createPathIfNotExists(PROVIDERS_DIR),
   ]
 )
 }catch(e){
