@@ -77,7 +77,7 @@ export class providerManager {
     async downloadProvider(props: Provider){
         const buffer = await this.axios.get(props.path)
         await createPathIfNotExists(PROVIDERS_DIR)
-        const filepath = path.join(PROVIDERS_DIR, props.name + '.js')
+        const filepath = path.join(PROVIDERS_DIR, props.name + '.mjs')
         const wr = fs.writeFile(filepath, buffer.data, {mode: 0o700})
         this.db.setProvider({
             module_path: filepath,
