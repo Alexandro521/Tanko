@@ -66,24 +66,24 @@ interface ControlFlags {
   IS_FIRST_RUN: boolean
 }
 const LOADER = ora()
-const CONFIGURATION = await Configuration.getInstance()
-const DATABASE = await SqliteDB.getInstance()
-const LOCAL_TRACKER = LocalTracker.getInstance()
-const TIME_TRACKER = TimeTracker.getInstance<{manga_id: string, pages_read: number}>()
-let ANILIST_TRACKER = CONFIGURATION.conf_session.getTracker('anilist')
-let I18N = getIi8n(await CONFIGURATION.getLanguageInterface())
-const EVENT = new EventEmitter<ReaderEvent>()
 
-CONFIGURATION.on('updatelanguage', (lang) => {
-  I18N = getIi8n(lang)
-})
-
-CONFIGURATION.on('login', (trackerName) => {
-  ANILIST_TRACKER = CONFIGURATION.conf_session.getTracker(trackerName)
-})
 
 export async function terminalReader(props: ReaderProps){
   return new Promise<void>(async (resolve) => {
+    const CONFIGURATION = await Configuration.getInstance()
+    const LOCAL_TRACKER = LocalTracker.getInstance()
+    const TIME_TRACKER = TimeTracker.getInstance<{manga_id: string, pages_read: number}>()
+    let ANILIST_TRACKER = CONFIGURATION.conf_session.getTracker('anilist')
+    let I18N = getIi8n(await CONFIGURATION.getLanguageInterface())
+    const EVENT = new EventEmitter<ReaderEvent>()
+    const DATABASE = await SqliteDB.getInstance()
+    CONFIGURATION.on('updatelanguage', (lang) => {
+      I18N = getIi8n(lang)
+    })
+    
+    CONFIGURATION.on('login', (trackerName) => {
+      ANILIST_TRACKER = CONFIGURATION.conf_session.getTracker(trackerName)
+    })
     const CTL_FLAGS: ControlFlags = {
       ACTION_LOCK: false,
       DEBUG: false,
