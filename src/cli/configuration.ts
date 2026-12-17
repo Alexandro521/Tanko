@@ -64,15 +64,13 @@ export async function configurationTui() {
   }
 }
 async function providerConfigurationTui() {
-  const mng = new providerManager()
-  mng.versionLens()
-  const db = await SqliteDB.getInstance()
+  try{
+  const mng = await providerManager.getInstance()
   const configInstance = await Configuration.getInstance()
   const languageInterface = await configInstance.getLanguageInterface()
   const { configuration: localizedConfig } = languageInterface
-  
   while (true) {
-    const providers = db.getProviders()
+    const providers = mng.getInstalled()
     const serverChoices: Choice[] = [
       {
         title: chalk.magenta('Get more providers'),
@@ -84,26 +82,29 @@ async function providerConfigurationTui() {
         value: SignalsCodes.manage_provider_list,
       }
     ]
-    if (providers) {
-      providers.forEach(e => {
-        serverChoices.push({
-          title: e.name,
-          description: `${localizedConfig.need_browser} ${e.need_browser ? localizedConfig.yes : localizedConfig.no}`,
-          value: e,
-        })
+    providers.forEach(e => {
+      serverChoices.push({
+        title: e.name,
+        description: `${localizedConfig.need_browser} ${e.need_browser ? localizedConfig.yes : localizedConfig.no}`,
+        value: e,
       })
-    }
-    const providerChoice = await prompts(serverPrompt(configInstance.conf_provider.settings.name, serverChoices) );
+    })
+    const providerChoice = await prompts(serverPrompt(configInstance.conf_provider.settings?.name || 'none', serverChoices) );
     if (!providerChoice.target || providerChoice.target === SignalsCodes.exit ) break;
     else if(providerChoice.target === SignalsCodes.get_providers_option){
       await providerRepositoryPrompt()
     } else if (providerChoice.target === SignalsCodes.manage_provider_list) {
       await providerListManagment()
     } else {
-      Notify.pushMessage(providerChoice.target.name)
+      Notify.pushMessage(providerChoice.target.name || 'undef')
       await configInstance.conf_provider.setProviderByName(providerChoice.target.name)
     }
   }
+}catch(e){
+  if(e instanceof Error){
+    Notify.pushError(e)
+  }
+}
 }
 
 async function sessionConfigurationTui() {
