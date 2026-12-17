@@ -441,3 +441,15 @@ export const lexicographicSort = (a:string, b:string) =>{
     }
     return e
 }
+
+export async function createPathIfNotExists(path: string){
+  return new Promise(async (resolve)=>{
+    try{
+      await fs.access(path)
+      resolve(path)
+    }catch(e){
+      await fs.mkdir(path, {recursive: true})
+      resolve(path)
+    }
+  })
+}
