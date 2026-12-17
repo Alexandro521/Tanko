@@ -610,8 +610,10 @@ export const UserListEntriesPrompt = (list: UserlistsTable) => {
 }
 export const addToUserListPrompt = async (mangainfo: MangaInfo) => {
     while(true){
-        const listTarget = await prompts(UserListPropmt());
-        if(!listTarget.target || listTarget.target === SignalsCodes.exit){
+        try{
+
+            const listTarget = await prompts(UserListPropmt());
+            if(!listTarget.target || listTarget.target === SignalsCodes.exit){
             break
         }
         if(listTarget.target === SignalsCodes.list_create){
@@ -624,6 +626,10 @@ export const addToUserListPrompt = async (mangainfo: MangaInfo) => {
             Notify.pushMessage(`${mangainfo.title} added to list ${listData.name}`,'', 'event')
         }else{
             Notify.pushMessage('this entry already exists', listData.name, 'error')
+        }
+        }catch(e){
+            if(e instanceof Error)
+                Notify.pushError(e)
         }
     }
 }
@@ -824,7 +830,7 @@ export const UserlistConfigPrompt = async (list: UserlistsTable) => {
   }
 }
 export async function providerListManagment() {
-  const mng = new providerManager();
+  const mng = await providerManager.getInstance();
   const $ = OptionsFactory();
   const versionMap = await mng.getAvalibleUpdate()
   while (true) {
@@ -875,8 +881,9 @@ export async function providerListManagment() {
 export async function providerRepositoryPrompt() {
   while (true) {
     try{
-      const mng = new providerManager()
+      const mng = await providerManager.getInstance()
       const regist = await mng.getRegistry()
+      if(!regist) throw new Error('error while attempting to retrieve the providers registry')
       const installed = mng.getInstalled()
       const updateMap = await mng.getAvalibleUpdate()
       const githubBase = 'https://github.com/'
