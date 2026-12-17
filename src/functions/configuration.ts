@@ -8,9 +8,9 @@ import EventEmitter from "events";
 import { Notify } from "./notify.ts";
 import { AniList } from "../trackers/anilist.ts";
 import * as utils from "../utils.ts";
+import * as cheerio from "cheerio"
 import ora from "ora";
 import {Axios as axios} from "axios"
-import * as cheerio from "cheerio"
 import  { type DbProvider } from "../database/sqlite/sqlite.ts";
 import { providerManager } from "../servers/manager.ts";
 import prompts from "@alex_521/prompts";
@@ -32,7 +32,7 @@ type ConfigurationEvents = {
     'atomicupdate': [change: keyof Settings]
 }
 export const confirmPrompt = async (message: string) => {
-  const opt = await prompts({
+   const opt = await prompts({
         type: 'confirm',
         name: 'confirm',
         message: message,
@@ -59,9 +59,9 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         image_maxCacheByteLength: 64 * 1024,
         search_deepSearch: false,
         provider: {name: 'mangadex', need_browser: false},
-        downloader_path: DOWNLOADS_DEFAULT_DIR
+        downloader_path: DOWNLOADS_DEFAULT_DIR,
         //customBrowserHandlePath: 'NULL',
-        ,
+        
         reader_forceAscii: false,
         reader_forceImgProtocol: 'default',
         reader_maxImagePreloading: 5,
@@ -116,7 +116,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
             const self = this.settings
             if (fs.existsSync(CONFIG_FILE_PATH)) {
                 const settingsFile = await fsPromise.readFile(CONFIG_FILE_PATH)
-                const settings = await JSON.parse( settingsFile.toString()) as Settings
+                const settings = await JSON.parse(settingsFile.toString()) as Settings
                 this.settings = {
                     languageISO: settings?.languageISO ?? self.languageISO,
                     provider: settings?.provider ?? self.provider,
@@ -174,7 +174,6 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         await this.store()
         this.emit('updateglobal', this.settings)
     }
-
 }
 
 interface Lib{
@@ -189,9 +188,9 @@ class ProviderConfiguration {
     browser!: BrowserConfiguration
     settings!: ProviderConfInterface
     provider!: MangaProvider
-    parent!: Configuration
+    parent!: Configuration | undefined
     langInterface!:LanguageInterface
-    constructor(parent: Configuration, browser: BrowserConfiguration, langInterface: LanguageInterface){
+    constructor(parent: Configuration , browser: BrowserConfiguration, langInterface: LanguageInterface){
         this.browser = browser
         this.langInterface =  langInterface
         this.parent = parent
@@ -229,7 +228,8 @@ class ProviderConfiguration {
                 //@ts-ignore
                 this.provider = provider
             }
-            this.parent.emit('updateprovider', this.provider)
+            if(this.parent)
+                this.parent.emit('updateprovider', this.provider)
         } catch (e) {
             if (e instanceof Error) {
                 Notify.pushError(e)
@@ -242,21 +242,23 @@ class ProviderConfiguration {
     get providerInstance() {
         return this.provider
     }
-    async setProviderByName(newServerName: string) {
-        const pmng = new providerManager()
+    async setProviderByName(newServerName: string): Promise<MangaProvider> {
+        const pmng = await providerManager.getInstance()
         const available = pmng.getInstalled()
         const target = available.find((e)=> e.name === newServerName)
-        Notify.pushMessage(JSON.stringify(target))
         if (target) {
             await this.setServer(target)
         }else {
             const install = await confirmPrompt(`Provider ${newServerName} is not installed. Do you want to install it?`)
             if(install){
                 const regist = await pmng.getRegistry()
+                if(!regist){
+                    throw new Error(`error while attempting to retrieve the providers registry`)
+                }
                 const target = regist.providers.find(e=> e.name === newServerName)
                 if(target){
                     await pmng.downloadProvider(target)
-                    this.setProviderByName(newServerName)
+                    return this.setProviderByName(newServerName)
                 }else {
                     Notify.pushMessage(`Provider ${newServerName} does not exist in the registry.`, 'Tanko Configuration', 'error')
                 }
