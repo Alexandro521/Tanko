@@ -8,7 +8,7 @@ import ansi from 'ansi-escapes'
 import fs from 'fs'
 import constants from "constants";
 import path from "path";
-import { providerManager } from "../servers/manager.ts";
+import { providerManager } from "../functions/providers.ts";
 
 const sortAndSlice = (result: MangaInfo[] | Chapter[], opts: any) => {
     const offset = Math.min(parseInt(opts.offset), result.length)
