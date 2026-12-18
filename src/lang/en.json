@@ -1,6 +1,6 @@
 {
     "meta": {
-        "lang_version": "1.4",
+        "lang_version": "1.5",
         "lang": "en"
     },
     "main_sections": {
@@ -31,12 +31,28 @@
         "exit": {
             "title": "Exit",
             "alt": "Exit"
-        }
+        },
+        "my_list": {
+           "title": "My lists",
+            "alt": "My lists"
+        } 
     },
     "generics_words": {
       "chapters": "Chapters",
       "progress": "Progress",
-      "read": "Read"
+      "read": "Read",
+      "cancel": "Cancel",
+      "update": "Update",
+      "uninstall": "Uninstall",
+      "default": "Default",
+      "private": "Private",
+      "public": "Public",
+      "settings": "Settings",
+      "managment": "Managment",
+      "language": "language",
+      "version": "version",
+      "author": "author",
+      "status": "status"
     },
     "chapter_access_options": {
         "read": {
@@ -288,6 +304,48 @@
         "void_Section": {
             "msg": "This place is empty",
             "hint": ""
-        }
+        },
+        "list_already_exist_entry": "this entry already exists",
+        "list_name_length": "The list name must have a minimum of 3 letters and not contain special characters.",
+        "list_exists": "A list with the same name already exists.",
+        "provider_registy": "Error while attempting to retrieve the providers registry"
+    },
+    "others": {
+        "added_to_list": "added to list",
+        "back_esc": "ESC to return to the previous menu",
+        "group_reading_history": "Group reading history by manga",
+        "max_render_width_hint": "When an image is scaled, its width will not exceed this value; this only applies in Cover rendering mode.",
+        "confirm_question": "Are you sure? This is an irreversible action!",
+        "update_avalible": "Update available",
+        "the_list": "the list",
+        "has_been": "has been",
+        "deleted": "deleted",
+        "installed": "installed",
+        "uninstalled": "uninstalled",
+        "renamed_to": "renamed to",
+        "the_visibility_of_list": "The visibility of list",
+        "has_changed_to": "has changed to"
+    },
+    "list": {
+        "add": "add to list",
+        "remove": "remove from the list",
+        "sync": "Sync",
+        "sync_desc": "Synchronize the list with anillist",
+        "delete": "Delete",
+        "delete_dec": "Delete the list",
+        "create": "Create a list",
+        "conf": "List settings",
+        "list_name": "List name",
+        "list_name_update": "Update the list name",
+        "list_name_hint": "Enter the list name",
+        "name": "Name",
+        "create_visibility": "Visibility",
+        "edit": "Edit list",
+        "list_visibility": "List visibility"
+    },
+    "provider": {
+        "get": "Get more providers",
+        "get_dec": "Download providers from tanko repository",
+        "management": "Manage providers"
     }
 }
