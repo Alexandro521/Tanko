@@ -1,10 +1,10 @@
 import { Axios } from "axios"
-import { createPathIfNotExists, getUserAgent, makeDir } from "../utils.ts"
+import { createPathIfNotExists, getUserAgent } from "../utils.ts"
 import {  GLOBAL_STORAGE, PROVIDERS_DIR } from "../const.ts"
 import { UNITS } from "../types/enum.ts"
 import fs from 'fs/promises'
 import path from "path"
-import { Notify } from "../functions/notify.ts"
+import { Notify } from "./notify.ts"
 import { compare } from "semver"
 import { type SqliteDB } from "../database/sqlite/sqlite.ts"
 export interface ProviderRegistry {
