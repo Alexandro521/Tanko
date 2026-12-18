@@ -14,13 +14,13 @@ import { fuzzyMatch } from "../utils.ts";
 import { UserLists } from "../functions/userlists.ts";
 import sanitize from "sanitize-filename";
 import type { UserlistsTable } from "../types/database.js";
-import { providerManager, type Provider } from "../servers/manager.ts";
+import { providerManager, type Provider } from "../functions/providers.ts";
 import { stripVTControlCharacters } from "node:util";
 import supportsHyperlinks from "supports-hyperlinks";
 
 const instance = await Configuration.getInstance()
 const notify = Notify.getInstace()
-let { configuration, generics_words, main_sections, chapter_access_options } = await instance.getLanguageInterface()
+let { err_messages, configuration, generics_words, main_sections, chapter_access_options, list, others } = await instance.getLanguageInterface()
 
 const sectionTitle = (title: string, root?: string) => {
   const s = root ? `${root} > ${title}` : title
@@ -75,7 +75,7 @@ export const voidPrompt = (message: string): PromptObject<'void'> => {
     return {
         type: 'invisible',
         name: 'void',
-        message: `${message}\n  ESC  para volver al menu anterior`
+        message: `${message}\n${others.back_esc}`
     }
 }
 export const confirmPrompt = async (message: string) => {
@@ -164,51 +164,50 @@ const OptionsFactory = () => {
             title: configuration.accouts.logout,
             value: SignalsCodes.logout_accout
         },
-        //TODO: i18n
         list_add: {
-            title: 'add to list',
+            title: list.add,
             value: SignalsCodes.list_add
         },
         list_remove: {
-            title: 'remove from the list',
+            title: list.remove,
             value: SignalsCodes.list_remove
         },
         list_sync: {
-            title: 'Sync',
-            description: 'Synchronize the list with anillist',
+            title: list.sync,
+            description: list.sync_desc,
             value: SignalsCodes.list_sync
         },
         list_delete: {
-            title: 'Delete',
+            title: list.delete,
             value: SignalsCodes.list_delete,
             description: 'Delete this list'
         },
         list_create: {
-            title: 'create a list',
+            title: list.create,
             value: SignalsCodes.list_create
         },
         list_conf: {
-            title: 'list settings',
+            title: list.conf,
             value: SignalsCodes.list_conf
         },
         list_create_name: {
-            title: 'Name',
+            title: list.name,
             value: SignalsCodes.list_create_name
         },
         list_create_visibility: {
-            title: 'Visibility',
+            title: list.create_visibility,
             value: SignalsCodes.list_create_visibility
         },
         cancel: {
-            title: 'Cancel',
+            title: generics_words.cancel,
             value: SignalsCodes.exit
         },
       provider_update: {
-        title: 'Update',
+        title: generics_words.update,
         value: SignalsCodes.provider_update
       },
       provider_uninstall: {
-        title: 'Uninstall',
+        title: generics_words.uninstall,
         value: SignalsCodes.provider_uninstall
       }
     }
@@ -261,7 +260,7 @@ export const mainPrompt = (): PromptObject<'target'> => {
         { title: main_sections.popular.title, value: SignalsCodes.popular_section },
         { title: main_sections.recent.title, value: SignalsCodes.lasted_section },
         { title: main_sections.history.title, value: SignalsCodes.history_section },
-        { title: 'My lists', value: SignalsCodes.user_list_section },
+        { title: main_sections.my_list.title, value: SignalsCodes.user_list_section },
         { title: main_sections.config.title, value: SignalsCodes.configuration_section },
         { title: main_sections.exit.title, value: SignalsCodes.exit },
     ]
@@ -433,7 +432,7 @@ export const readerConfigurationPrompt = () => {
         description: img_protocols.ascii.description,
     },
         {
-            title: 'Default',
+            title: generics_words.default,
             value: 'default'
         })
 
@@ -502,7 +501,7 @@ export const readerConfigurationPrompt = () => {
         type: 'number',
         name: 'value',
         message: reader.page_render_max_width,
-        hint: 'When an image is scaled, its width will not exceed this value; this only applies in Cover rendering mode.',
+        hint: others.max_render_width_hint,
         max: 8196
     }
     const setting = Object.fromEntries(
@@ -579,7 +578,7 @@ export const UserListPropmt = () => {
         value: e
     }))
     choices.push({
-        title: chalk.magenta('> Create a list'),
+        title: chalk.magenta('> '+list.create),
         value: SignalsCodes.list_create
     })
     if(choices.length > 1){
@@ -587,18 +586,18 @@ export const UserListPropmt = () => {
         choices[0] = choices[choices.length-1]
         choices[choices.length-1] = temp
     }
-    return SectionPrompt('My lists', choices, '', 0, 'select')
+    return SectionPrompt(main_sections.my_list.title, choices, '', 0, 'select')
 }
 
-export const UserListEntriesPrompt = (list: UserlistsTable) => {
-    const entries = UserLists.getUserListEntries(list.id)
+export const UserListEntriesPrompt = (ulist: UserlistsTable) => {
+    const entries = UserLists.getUserListEntries(ulist.id)
     const choices = entries.map((e): Choice =>({
         title: e.title,
         description: e.alias,
         value: e
     }))
     choices.push({
-        title: chalk.magenta('> Edit List'),
+        title: chalk.magenta('> '+list.edit),
         value: SignalsCodes.list_conf
     })
     if(choices.length > 1){
@@ -606,7 +605,7 @@ export const UserListEntriesPrompt = (list: UserlistsTable) => {
         choices[0] = choices[choices.length-1]
         choices[choices.length-1] = temp
     }
-    return SectionPrompt(`My lists > ${list.name}`, choices, '', 0, 'select')
+    return SectionPrompt(`${main_sections.my_list.title} > ${ulist.name}`, choices, '', 0, 'select')
 }
 export const addToUserListPrompt = async (mangainfo: MangaInfo) => {
     while(true){
@@ -623,9 +622,9 @@ export const addToUserListPrompt = async (mangainfo: MangaInfo) => {
         const listData = <UserlistsTable> listTarget.target 
         if(!UserLists.has(listData.id, mangainfo.src)){
             UserLists.addToList(listData.id, mangainfo, instance.settings.provider.name)
-            Notify.pushMessage(`${mangainfo.title} added to list ${listData.name}`,'', 'event')
+            Notify.pushMessage(`${mangainfo.title} ${others.added_to_list} ${listData.name}`,'', 'event')
         }else{
-            Notify.pushMessage('this entry already exists', listData.name, 'error')
+            Notify.pushMessage(err_messages.list_already_exist_entry, listData.name, 'message')
         }
         }catch(e){
             if(e instanceof Error)
@@ -641,9 +640,9 @@ const userListNamePrompt = async () => {
       clearScreen()
       const askName = await prompts<'name'>({
           type: 'text',
-          hint: 'enter the list name',
-          message: 'list name',
           name: 'name',
+          hint: list.list_name_hint,
+          message: list.list_name,
           clearFirst: true,
           onKeyPress,
           onRender,
@@ -651,12 +650,12 @@ const userListNamePrompt = async () => {
       if(!askName.name) break
       const safeName = sanitize(askName.name).replaceAll('\'', '')
       if(safeName.length < 3){
-          Notify.pushMessage('The list name must have a minimum of 3 letters and not contain special characters.')
+          Notify.pushMessage(err_messages.list_name_length, '', 'error')
           continue;
       }
       const exists = userLists.findIndex((e)=> e.name === safeName)
       if(exists > -1){
-          Notify.pushMessage('A list with the same name already exists.')
+          Notify.pushMessage(err_messages.list_exists)
           continue;
       }else{
           listName = safeName
@@ -727,7 +726,7 @@ export const historyConfigurationPrompt = () => {
         type: 'toggle',
         name: 'value',
         initial: instance.settings.history_groupByManga,
-        message: 'Group reading history by manga'
+        message: others.group_reading_history
     }
     const choices: Choice[] = [
         {
@@ -762,36 +761,36 @@ export const historyConfigurationPrompt = () => {
     return SectionPrompt(main_sections.history.title, choices, '', 0, 'select')
 }
 
-export const UserlistConfigPrompt = async (list: UserlistsTable) => {
+export const UserlistConfigPrompt = async (ulist: UserlistsTable) => {
   const choices: Choice[] = [
     {
-      title: 'Name',
+      title: list.name,
       value: SignalsCodes.list_create_name,
-      description: 'Update the list name'
+      description: list.list_name_update
     },
     {
-      title: 'Visibility',
+      title: list.create_visibility,
       value: SignalsCodes.list_create_visibility,
-      description: list.visibility ? 'public' : 'private'
+      description: ulist.visibility ? 'public' : 'private'
     },
     {
-      title: 'Sync',
+      title: list.sync,
       value: SignalsCodes.list_sync,
-      description: 'Synchronize the list with anillist'
+      description: list.sync_desc
     },
     {
-      title: 'Delete',
+      title: list.delete,
       value: SignalsCodes.list_delete,
-      description: 'Delete this list'
+      description: list.delete_dec
     },
     {
-      title: 'Exit',
+      title: main_sections.exit.title,
       value: SignalsCodes.exit
     }
     ]
   let loop = true
   while (loop) {
-    const options = await prompts(SectionPrompt(`My lists > ${list.name} > settings`, choices, 'Options', 0, 'select'))
+    const options = await prompts(SectionPrompt(`${main_sections.my_list.title} > ${ulist.name} > ${generics_words.settings}`, choices, 'Options', 0, 'select'))
     if (!options.target) {
       break;
     }
@@ -799,29 +798,29 @@ export const UserlistConfigPrompt = async (list: UserlistsTable) => {
       case SignalsCodes.list_create_name: {
         const newListName = await userListNamePrompt()
         if (newListName.length > 2) {
-          UserLists.updateUserList(list.id, newListName, list.visibility)
-          Notify.pushMessage(`The ${list.name} list has been renamed to ${newListName}`, '', 'event')
-          list.name = newListName
+          UserLists.updateUserList(ulist.id, newListName, ulist.visibility)
+          Notify.pushMessage(`${others.the_list} ${ulist.name} ${others.has_been} ${others.renamed_to} ${newListName}`, '', 'event')
+          ulist.name = newListName
         }
         break
       }
       case SignalsCodes.list_create_visibility: {
-        const visibility = await togglePrompt('List visibility', ['private', 'public'], list.visibility === 'public')
+        const visibility = await togglePrompt(list.list_visibility, ['private', 'public'], ulist.visibility === 'public')
         if(visibility){
             //@ts-ignore
-            UserLists.updateUserList(list.id, list.name, visibility.label)
+            UserLists.updateUserList(ulist.id, ulist.name, visibility.label)
             //@ts-ignore
-            list.visibility = visibility.label
+            ulist.visibility = visibility.label
             choices[1].description = visibility.label
-            Notify.pushMessage(`The visibility of list  ${list.name} has changed to ${visibility.label}`, '', 'event')
+            Notify.pushMessage(`${others.the_visibility_of_list} ${ulist.name} ${others.has_changed_to} ${visibility.label}`, '', 'event')
         }
         break
       }
       case SignalsCodes.list_delete: {
-        const confirmation = await confirmPrompt('Are you sure? This is an irreversible action!')
+        const confirmation = await confirmPrompt(others.confirm_question)
         if(confirmation){
-            UserLists.deleteList(list.id)
-            Notify.pushMessage(`the list ${list.name} has been deleted`)
+            UserLists.deleteList(ulist.id)
+            Notify.pushMessage(`${others.the_list} ${ulist.name} ${others.has_been} ${others.deleted}`)
             loop = false;
         }
         break
@@ -839,13 +838,13 @@ export async function providerListManagment() {
       const hasUpdate = versionMap?.get(e.name)
       return {
       title: e.name,
-      description: hasUpdate ? chalk.green(`Update available - ${versionMap!.get(e.name)!}`) : e.version,
+      description: hasUpdate ? chalk.green(`${others.update_avalible} - ${versionMap!.get(e.name)!}`) : e.version,
       value: e,
     }
   });
     providersChoices.push($.exit);
     const providerSelect = await prompts(
-      SectionPrompt("Managment", providersChoices, "", 0, "select"),
+      SectionPrompt(generics_words.managment, providersChoices, "", 0, "select"),
     );
     if (!providerSelect.target || providerSelect.target === SignalsCodes.exit) break;
     const targetProvider = <Provider>providerSelect.target;
@@ -866,7 +865,7 @@ export async function providerListManagment() {
         } else if (action.target === $.provider_uninstall.value) {
           mng.removeProvider(targetProvider.name);
           Notify.pushMessage(
-            `${targetProvider.name} has been uninstalled`,
+            `${targetProvider.name} ${others.has_been} ${others.uninstalled}`,
             "",
             "event",
           );
@@ -883,30 +882,30 @@ export async function providerRepositoryPrompt() {
     try{
       const mng = await providerManager.getInstance()
       const regist = await mng.getRegistry()
-      if(!regist) throw new Error('error while attempting to retrieve the providers registry')
+      if(!regist) throw new Error(err_messages.provider_registy)
       const installed = mng.getInstalled()
       const updateMap = await mng.getAvalibleUpdate()
       const githubBase = 'https://github.com/'
       const choices: Choice[] = regist.providers.map(e => {
         const isInstalled = installed.some(c => c.name === e.name)
         const needUpdate = updateMap && updateMap.has(e.name)
-        const desc = chalk.green(needUpdate ? ` - Update available - ${e.version}` : isInstalled ? ' - Installed' : '')
+        const desc = chalk.green(needUpdate ? ` - ${others.update_avalible} - ${e.version}` : isInstalled ? ` - ${others.installed}` : '')
         return {
           title: e.name + desc,
           value: e,
           description:
-            `version: ${e.version}\n\tneed browser: ${e.need_browser}\n\tlanguage: ${e.languages.join(",")}` +
-            `\n\tstatus: ${e.status}\n\t` +
+            `${generics_words.version}: ${e.version}\n\t${configuration.need_browser}: ${e.need_browser ? configuration.yes : configuration.no}\n\t${generics_words.language}: ${e.languages.join(",")}` +
+            `\n\t${generics_words.status}: ${e.status}\n\t` +
             (supportsHyperlinks.stdout
-              ? `author: ${ansi.link(e.author.name, githubBase + e.author.github)}`
-              : `author: ${e.author.name}\tgithub: ${githubBase + e.author.github}`)
+              ? `${generics_words.author}: ${ansi.link(e.author.name, githubBase + e.author.github)}`
+              : `${generics_words.author}: ${e.author.name}\tgithub: ${githubBase + e.author.github}`)
         }
       })
       const prompt = await prompts(SectionPrompt(regist.name, choices,regist.version, 0, 'select'))
       if( prompt.target ){
         const data = <Provider> prompt.target
         await mng.downloadProvider(data)
-        Notify.pushMessage(`${data.name} has been installed`, '', 'event')
+        Notify.pushMessage(`${data.name} ${others.has_been} ${others.installed}`, '', 'event')
       } else break
     }catch(e){
       if(e instanceof Error){

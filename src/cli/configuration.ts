@@ -1,8 +1,6 @@
 import prompts, { type Choice, type PromptObject } from "@alex_521/prompts";
-//import esc from "ansi-escapes";
-//import { DOWNLOADS_DEFAULT_DIR, WELCOME_MESSAGE } from "../const.js";
 import { Configuration } from "../functions/configuration.ts";
-import { SqliteDB } from "../database/sqlite/sqlite.ts";
+
 import {
   accoutOptionsPrompt,
   accoutPrompt,
@@ -17,7 +15,7 @@ import {
 } from "./prompts.js";
 import { ConfigurationOptions, SignalsCodes } from "../types/enum.ts";
 import type {Settings, TrackerProps } from "../types/types.ts";
-import { providerManager } from "../servers/manager.ts";
+import { providerManager } from "../functions/providers.ts";
 
 import chalk from "chalk";
 import { Notify } from "../functions/notify.ts";
@@ -65,6 +63,8 @@ export async function configurationTui() {
 }
 async function providerConfigurationTui() {
   try{
+  const cfg = await Configuration.getInstance()
+  const {provider} = await cfg.getLanguageInterface()
   const mng = await providerManager.getInstance()
   const configInstance = await Configuration.getInstance()
   const languageInterface = await configInstance.getLanguageInterface()
@@ -73,12 +73,12 @@ async function providerConfigurationTui() {
     const providers = mng.getInstalled()
     const serverChoices: Choice[] = [
       {
-        title: chalk.magenta('Get more providers'),
+        title: chalk.magenta(provider.get),
         value: SignalsCodes.get_providers_option,
-        description: 'download providers from tanko repository'
+        description: provider.get_dec
       },
       {
-        title: chalk.magenta('Manage providers'),
+        title: chalk.magenta(provider.management),
         value: SignalsCodes.manage_provider_list,
       }
     ]
