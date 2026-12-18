@@ -78,7 +78,8 @@ export class Notify extends EventEmitter{
         let message = props.message
         let color: Colors = 'gray'
         //min 80, max 120
-        const width =Math.min(120, Math.max(props.message.length, 80), process.stdout.columns -2)
+        const length =  typeof props.message  === 'string' ? props.message.length : 0
+        const width =Math.min(120, Math.max(length , 80), process.stdout.columns -2)
         switch(props.type){
             case NotifyType.error:
                 color = 'redBright'

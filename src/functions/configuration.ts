@@ -1,5 +1,4 @@
-import { mangaServerRegister, type Client } from "../servers/port.ts";
-import type { Settings, MangaProvider, ProviderConfInterface, ServerName, TrackerInterface, TrackerNames } from "../types/types.ts";
+import type { Settings, ProviderConfInterface, TrackerInterface, TrackerNames, MangaProvider } from "../types/types.ts";
 import type { Browser,  BrowserContext, Page} from 'playwright'
 import { BROWSER_STORAGE_FILE, CONFIG_FILE_PATH, DOWNLOADS_DEFAULT_DIR, LAUNCH_OPTIONS } from "../const.ts";
 import fs from "fs";
@@ -8,8 +7,13 @@ import fsPromise from "fs/promises";
 import EventEmitter from "events";
 import { Notify } from "./notify.ts";
 import { AniList } from "../trackers/anilist.ts";
-import { getUserAgent } from "../utils.ts";
+import * as utils from "../utils.ts";
+import * as cheerio from "cheerio"
 import ora from "ora";
+import {Axios as axios} from "axios"
+import  { type DbProvider } from "../database/sqlite/sqlite.ts";
+import { providerManager } from "../servers/manager.ts";
+import prompts from "@alex_521/prompts";
 const loader = ora()
 
 type ConfigurationEvents = {
@@ -27,7 +31,16 @@ type ConfigurationEvents = {
     'logout': [tracker:  TrackerNames]
     'atomicupdate': [change: keyof Settings]
 }
-
+export const confirmPrompt = async (message: string) => {
+   const opt = await prompts({
+        type: 'confirm',
+        name: 'confirm',
+        message: message,
+    } 
+  )
+  if (!opt.confirm) return false;
+  return true
+}
 export class Configuration extends EventEmitter<ConfigurationEvents> {
     private static confInstance: Configuration
     conf_language!: LanguageInterface
@@ -45,10 +58,10 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         image_maxCacheLength: 24,
         image_maxCacheByteLength: 64 * 1024,
         search_deepSearch: false,
-        provider: mangaServerRegister[1], // mangadex
-        downloader_path: DOWNLOADS_DEFAULT_DIR
+        provider: {name: 'mangadex', need_browser: false},
+        downloader_path: DOWNLOADS_DEFAULT_DIR,
         //customBrowserHandlePath: 'NULL',
-        ,
+        
         reader_forceAscii: false,
         reader_forceImgProtocol: 'default',
         reader_maxImagePreloading: 5,
@@ -103,7 +116,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
             const self = this.settings
             if (fs.existsSync(CONFIG_FILE_PATH)) {
                 const settingsFile = await fsPromise.readFile(CONFIG_FILE_PATH)
-                const settings = await JSON.parse( settingsFile.toString()) as Settings
+                const settings = await JSON.parse(settingsFile.toString()) as Settings
                 this.settings = {
                     languageISO: settings?.languageISO ?? self.languageISO,
                     provider: settings?.provider ?? self.provider,
@@ -127,8 +140,8 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
             }
             await this.setLanguage(this.settings.languageISO)
             let providerName = this.settings.provider.name
-            const hasProvider = mangaServerRegister.values().some((e)=> e.name === providerName)
-            await this.conf_provider.setProviderByName(hasProvider ? providerName : mangaServerRegister[0].name)
+            await this.conf_provider.setProviderByName(providerName)
+            this.settings.provider = this.conf_provider.settings
             await this.conf_session.login('anilist')
             this.emit('load', this.settings)
         } catch (e) {
@@ -139,6 +152,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
     }
     async store() {
         try {
+            this.settings.provider = this.conf_provider.settings
             await fsPromise.writeFile( CONFIG_FILE_PATH, JSON.stringify(this.settings, null, '\t'))
             this.emit('store', this.settings, CONFIG_FILE_PATH)
         }
@@ -160,52 +174,62 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         await this.store()
         this.emit('updateglobal', this.settings)
     }
-
 }
+
+interface Lib{
+    utils:  typeof utils,
+    axios:  typeof axios,
+    cheerio: typeof cheerio
+}
+
+export type InitFn = (libSrc: Lib) => MangaProvider
 
 class ProviderConfiguration {
     browser!: BrowserConfiguration
     settings!: ProviderConfInterface
     provider!: MangaProvider
-    parent!: Configuration
+    parent!: Configuration | undefined
     langInterface!:LanguageInterface
-    constructor(parent: Configuration, browser: BrowserConfiguration, langInterface: LanguageInterface){
+    constructor(parent: Configuration , browser: BrowserConfiguration, langInterface: LanguageInterface){
         this.browser = browser
-        this.settings = mangaServerRegister[0]
         this.langInterface =  langInterface
         this.parent = parent
     }
-    async setServer(provider: Client) {
+
+    async setServer(provInfo: DbProvider) {
         try {
+            const module = <InitFn> (await import(provInfo.module_path)).default
+            //@ts-ignore
+            const provider: MangaProvider =  module({axios, cheerio, utils})
             const isBrowserRunning = this.browser.isRunning()
-            if (!provider.need_browser && isBrowserRunning ) {
+            if (!provInfo.need_browser && isBrowserRunning ) {
                 if (!(await this.browser.close()))
                     throw new Error("The browser could not be closed, please try again");
-            } else if (provider.need_browser && !isBrowserRunning) {
+            } else if (provInfo.need_browser && !isBrowserRunning) {
                 const initStatus = await this.browser.init()
                 if (!initStatus)
                     throw new Error(this.langInterface.err_messages.client_switch.msg);
             }
-
             this.settings = {
                 name: provider.name,
-                need_browser: provider.need_browser
+                need_browser: provInfo.need_browser
             };
 
-            if(provider.need_browser){
+            if(provInfo.need_browser){
                 let mainPage = this.browser.getMainContextPage()
                 if (!mainPage) {
                     mainPage = await this.browser.newPage()
                 }
                 if(mainPage)
-                    this.provider = await provider.client(mainPage)
+                    //@ts-ignore
+                    this.provider = provider
                 }
             else {
                 //@ts-ignore
-                this.provider = await provider.client(undefined)
+                this.provider = provider
             }
-            this.parent.settings.provider = this.settings
-            this.parent.emit('updateprovider', this.provider)
+            if(this.parent)
+                this.parent.emit('updateprovider', this.provider)
         } catch (e) {
             if (e instanceof Error) {
                 Notify.pushError(e)
@@ -218,13 +242,31 @@ class ProviderConfiguration {
     get providerInstance() {
         return this.provider
     }
-    async setProviderByName(newServerName: ServerName) {
-        const serverTarget = mangaServerRegister
-        .find(server => server.name === newServerName) ?? mangaServerRegister[0]
-        if (serverTarget) {
-            await this.setServer(serverTarget)
-            return this.provider
-        }
+    async setProviderByName(newServerName: string): Promise<MangaProvider> {
+        const pmng = await providerManager.getInstance()
+        const available = pmng.getInstalled()
+        const target = available.find((e)=> e.name === newServerName)
+        if (target) {
+            await this.setServer(target)
+        }else {
+            const install = await confirmPrompt(`Provider ${newServerName} is not installed. Do you want to install it?`)
+            if(install){
+                const regist = await pmng.getRegistry()
+                if(!regist){
+                    throw new Error(`error while attempting to retrieve the providers registry`)
+                }
+                const target = regist.providers.find(e=> e.name === newServerName)
+                if(target){
+                    await pmng.downloadProvider(target)
+                    return this.setProviderByName(newServerName)
+                }else {
+                    Notify.pushMessage(`Provider ${newServerName} does not exist in the registry.`, 'Tanko Configuration', 'error')
+                }
+            }else {
+                Notify.pushMessage('installation cancelled', 'Tanko', 'warning')
+            }
+        } 
+        return this.provider
     }
 }
 class SessionConfiguration{
@@ -320,7 +362,7 @@ class BrowserConfiguration {
                             reducedMotion: 'reduce',
                             screen: { width: 1280, height: 720 },
                             locale: 'es',
-                            userAgent: getUserAgent(),
+                            userAgent: utils.getUserAgent(),
                         })
                     this.browser = browser
                     this.context = browserContext

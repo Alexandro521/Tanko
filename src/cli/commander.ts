@@ -1,5 +1,4 @@
 import { Command, Option } from "commander";
-import { mangaServerRegister } from "../servers/port.ts";
 import type { Chapter, MangaInfo } from "../types/types.js";
 import { Downloader } from "../functions/downloader.ts";
 import { dowloadProgress } from "./indicators.ts";
@@ -9,6 +8,7 @@ import ansi from 'ansi-escapes'
 import fs from 'fs'
 import constants from "constants";
 import path from "path";
+import { providerManager } from "../servers/manager.ts";
 
 const sortAndSlice = (result: MangaInfo[] | Chapter[], opts: any) => {
     const offset = Math.min(parseInt(opts.offset), result.length)
@@ -28,8 +28,9 @@ const sortAndSlice = (result: MangaInfo[] | Chapter[], opts: any) => {
     return result.slice(offset, limit)
 }
 
-export function CLI() {
-    const avaliblesProviders = mangaServerRegister.map(e => e.name)
+export async function CLI() {
+    const mng = await providerManager.getInstance()
+    const avaliblesProviders = mng.getInstalled().map(e => e.name)
     const program = new Command()
     const providerOption = new Option('-p,--provider <string>', 'The manga provider to use, the default value is mangadex').choices(avaliblesProviders).default('mangadex')
     const sortOrderOption = new Option('-s,--sort <string>', 'order of results').choices(['asc', 'desc']).default('desc')
@@ -49,13 +50,9 @@ export function CLI() {
         .addOption(sortOrderOption)
         .addOption(offsetOption)
         .action(async (str, opts) => {
-            const providerProps = mangaServerRegister.find(e => e.name === opts.provider)!
-            if (providerProps.need_browser) {
-                console.warn('Manga providers that require a browser are not compatible with the command line.')
-                return
-            }
-            //@ts-ignore
-            const provider = (await providerProps.client(undefined))
+            const { Configuration } = await import('../functions/configuration.ts')
+            const conf = await Configuration.getInstance()
+            const provider = await conf.conf_provider.setProviderByName(opts.provider)
             const result = await provider.search(str)
             const parseArray = sortAndSlice(result, opts) as MangaInfo[]
             console.log(parseArray.map((e, i) => {
@@ -75,13 +72,9 @@ export function CLI() {
         .addOption(new Option('-f,--format <sring>', 'download format').choices(['pdf', 'cbz', 'zip', 'images']).default('pdf'))
         .addOption(new Option('-x,--output <path>', 'save path').default(DOWNLOADS_DEFAULT_DIR))
         .action(async (str, opts) => {
-            const providerProps = mangaServerRegister.find(e => e.name === opts.provider)!
-            if (providerProps.need_browser) {
-                console.warn('Manga providers that require a browser are not compatible with the command line.')
-                return
-            }
-            //@ts-ignore
-            const provider = (await providerProps.client(undefined))
+            const { Configuration } = await import('../functions/configuration.ts')
+            const conf =  await Configuration.getInstance()
+            const provider = await conf.conf_provider.setProviderByName(opts.provider)!
             const mangaInfo = await provider.getMangaInfo(str)
             if (!mangaInfo) throw new Error('Invalid manga ID')
             const result = await provider.getChapterList(str)
