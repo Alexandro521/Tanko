@@ -13,6 +13,7 @@ export const DOWNLOADS_DEFAULT_DIR = path.resolve(BASE_DIR, 'downloads')
 export const CONFIG_FILE_PATH = path.resolve(BASE_DIR, 'config_v2.json')
 export const DATA_DEFAULT_DIR = path.resolve(BASE_DIR, 'data')
 export const PROVIDERS_DIR = path.resolve(BASE_DIR, '.providers')
+/**@deprecated */
 export const HISTORY_PATH = path.resolve(DATA_DEFAULT_DIR, 'read_history_v2.json')
 export const TEMP_DIR = os.tmpdir()
 export const BROWSER_STORAGE_PATH = path.resolve(DATA_DEFAULT_DIR, 'browser')
