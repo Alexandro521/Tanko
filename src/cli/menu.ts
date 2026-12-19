@@ -41,11 +41,11 @@ import type { ListRecord, ReadHistoryObject, UserlistsTable } from "../types/dat
 import { UserLists } from "../functions/userlists.ts";
 import { dowloadProgress } from "./indicators.ts";
 import  { type SqliteDB } from "../database/sqlite/sqlite.ts";
-//import { TimeTracker } from "../trackers/local.ts";
+import { TimeTracker } from "../trackers/local.ts";
 
 let DB: SqliteDB; 
-//const TIME_TRACKER = TimeTracker.getInstance()
-//TIME_TRACKER.track('session', 'global', {})
+const TIME_TRACKER = TimeTracker.getInstance()
+TIME_TRACKER.track('session', 'global', {})
 
 const LOADER = ora();
 const CONF = await Configuration.getInstance()
@@ -81,7 +81,8 @@ export async function main() {
     while (mainLoop) {
       const main = await prompts(mainPrompt());
       if (!main?.target || main.target === SignalsCodes.exit){
-        break
+          TIME_TRACKER.stop('session')
+          break
       }
       switch (main.target) {
         case SignalsCodes.search_section:
