@@ -138,6 +138,8 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
                     reader_maxImgWidth: settings?.reader_maxImgWidth ?? self.reader_maxImgWidth
                 }
             }
+            const prov = await providerManager.getInstance()
+            await prov.versionLens()
             await this.setLanguage(this.settings.languageISO)
             let providerName = this.settings.provider.name
             await this.conf_provider.setProviderByName(providerName)
