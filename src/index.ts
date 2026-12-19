@@ -14,7 +14,6 @@ import { Notify, NotifyType } from './functions/notify.ts';
 import { versionChecker } from './utils.ts';
 import { TerminalControl } from './functions/reader.ts';
 import { stdout } from 'process';
-import { CLI } from './cli/commander.ts';
 import { main } from "./cli/menu.ts";
 import { createPathIfNotExists } from './utils.ts';
 
@@ -22,8 +21,8 @@ import { createPathIfNotExists } from './utils.ts';
 try {
   await Promise.all(
     [
-      createPathIfNotExists(BASE_DIR),
-      createPathIfNotExists(DOWNLOADS_DEFAULT_DIR),
+    createPathIfNotExists(BASE_DIR),
+    createPathIfNotExists(DOWNLOADS_DEFAULT_DIR),
     createPathIfNotExists(DATA_DEFAULT_DIR),
     createPathIfNotExists(BROWSER_STORAGE_PATH),
     createPathIfNotExists(PROVIDERS_DIR),
@@ -36,7 +35,9 @@ try {
 }
 
 if(process.argv.length > 2){
-  await (await CLI()).parseAsync()
+  const { CLI } = await import('./cli/commander.ts');
+  const cmd = await CLI()
+  const exitMode = await cmd.parseAsync()
   process.exit()
 }
 await TerminalControl.getWindowDimension()

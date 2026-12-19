@@ -12,7 +12,7 @@ import * as cheerio from "cheerio"
 import ora from "ora";
 import {Axios as axios} from "axios"
 import  { type DbProvider } from "../database/sqlite/sqlite.ts";
-import { providerManager } from "../servers/manager.ts";
+import { providerManager } from "./providers.ts";
 import prompts from "@alex_521/prompts";
 const loader = ora()
 

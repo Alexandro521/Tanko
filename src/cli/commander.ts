@@ -2,13 +2,13 @@ import { Command, Option } from "commander";
 import type { Chapter, MangaInfo } from "../types/types.js";
 import { Downloader } from "../functions/downloader.ts";
 import { dowloadProgress } from "./indicators.ts";
-import { TANKO_META, DOWNLOADS_DEFAULT_DIR } from "../const.ts";
+import { TANKO_META, DOWNLOADS_DEFAULT_DIR, HISTORY_PATH } from "../const.ts";
 import { sortChapterList, lexicographicSort, extractChapterSrcByLang, } from "../utils.ts";
 import ansi from 'ansi-escapes'
 import fs from 'fs'
 import constants from "constants";
 import path from "path";
-import { providerManager } from "../servers/manager.ts";
+import { providerManager } from "../functions/providers.ts";
 
 const sortAndSlice = (result: MangaInfo[] | Chapter[], opts: any) => {
     const offset = Math.min(parseInt(opts.offset), result.length)
@@ -133,11 +133,22 @@ export async function CLI() {
                 }
             }
         })
-    /*program
-        .option('-h,--hi <string>', 'path to the history file', './history.json')
-        .action((_, options) => {
-            console.log(options.hi)
-        })*/
+        program
+        .option('--import-history [string]', 'path to the history json file', './history.json')
+        .action(async (opts: {importHistory: string | boolean, onConflict: 'ignore' | 'replace'}) => {
+            try{
+                const {importHistoryJsonV2} = await import('../scripts/migrateHistory.ts')
+                const path = typeof opts.importHistory === 'string' ? opts.importHistory : HISTORY_PATH
+                if(await importHistoryJsonV2(path)){
+                    console.log('import successful')
+                }
+            }catch(err){
+                console.error('Import failed')
+                if(err instanceof Error){
+                    console.error(err.message)
+                }
+            }
+        })
 
     return program
 }

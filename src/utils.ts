@@ -12,6 +12,7 @@ import userAgents from './json/user_agents.json' with {type: "json"}
 import { randomInt } from "node:crypto";
 import { TANKO_META } from "./const.ts";
 import { lt } from "semver";
+import type { constants } from "node:buffer";
 export const getUserAgent = () => {
    return userAgents.agents[randomInt(userAgents.agents.length)]
 }
@@ -452,4 +453,29 @@ export async function createPathIfNotExists(path: string){
       resolve(path)
     }
   })
+}
+
+export function objectValidator<T extends Object>(template: T, object: T): boolean {
+  if(typeof template !== 'object' || typeof object !== 'object'){
+    throw new Error("The provided parameters are not of the Object data type.")
+  }
+  const templateEntries = Object.entries(template)
+  for(const [key, value] of templateEntries){
+    if(Object.hasOwn(object, key)){
+        const type = typeof object[key as keyof T]
+        if(type !== typeof value){
+          throw new Error(`Incorrect data type; expected: ${typeof value}, but the provided value is of type ${type}. In property "${key}".`)
+        }
+        if (typeof value === 'object' && !Array.isArray(value)) {
+          objectValidator<any>(value, object[key as keyof T])
+        }
+      }else {
+        throw new Error(`The property ${key} does not exist on the provided object.`)
+      }
+  }
+  return true
+}
+
+export function minmax(value: number, min: number = Number.MIN_SAFE_INTEGER, max: number = Number.MAX_SAFE_INTEGER){
+  return Math.max(min, Math.min(max, value))
 }
