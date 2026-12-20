@@ -125,6 +125,8 @@ export class providerManager {
             const cmp = compare(installedVersion, e.version)
             if (cmp === 0) {
               versionMap.delete(e.name)
+            } else {
+              versionMap.set(e.name, e.version)
             }
           } else versionMap.delete(e.name)
         })
