@@ -880,22 +880,31 @@ export async function providerListManagment() {
 export async function providerRepositoryPrompt() {
   while (true) {
     try{
-      const mng = await providerManager.getInstance()
-      const regist = await mng.getRegistry()
-      if(!regist) throw new Error(err_messages.provider_registy)
-      const installed = mng.getInstalled()
-      const updateMap = await mng.getAvalibleUpdate()
-      const githubBase = 'https://github.com/'
-      const choices: Choice[] = regist.providers.map(e => {
+        const mng = await providerManager.getInstance()
+        const conf = await Configuration.getInstance()
+        const {configuration} = await conf.getLanguageInterface()
+        const regist = await mng.getRegistry()
+        if(!regist) throw new Error(err_messages.provider_registy)
+        const installed = mng.getInstalled()
+        const updateMap = await mng.getAvalibleUpdate()
+        const githubBase = 'https://github.com/'
+        const choices: Choice[] = regist.providers.map(e => {
         const isInstalled = installed.some(c => c.name === e.name)
         const needUpdate = updateMap && updateMap.has(e.name)
         const desc = chalk.green(needUpdate ? ` - ${others.update_avalible} - ${e.version}` : isInstalled ? ` - ${others.installed}` : '')
+        const languages = e.languages.map((e)=>{
+            if(e === 'mu') return 'multi'
+            else if(configuration.lang_iso[e as LangIso]) return configuration.lang_iso[e as LangIso]
+            else e
+        })
         return {
           title: e.name + desc,
           value: e,
           description:
-            `${generics_words.version}: ${e.version}\n\t${configuration.need_browser}: ${e.need_browser ? configuration.yes : configuration.no}\n\t${generics_words.language}: ${e.languages.join(",")}` +
-            `\n\t${generics_words.status}: ${e.status}\n\t` +
+            `${generics_words.version}: ${e.version}\n\t` +
+            `${configuration.need_browser}: ${e.need_browser ? configuration.yes : configuration.no}\n\t`+
+            `${generics_words.language}: ${languages.join(", ")}\n\t` +
+            `${generics_words.status}: ${e.status}\n\t` +
             (supportsHyperlinks.stdout
               ? `${generics_words.author}: ${ansi.link(e.author.name, githubBase + e.author.github)}`
               : `${generics_words.author}: ${e.author.name}\tgithub: ${githubBase + e.author.github}`)
