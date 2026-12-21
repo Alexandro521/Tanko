@@ -448,6 +448,11 @@ export const readerConfigurationPrompt = () => {
         name: 'value',
         message: reader.force_ascii
     }
+    const prompt_alternativeBuffer: PromptObj = {
+        type: 'toggle',
+        name: 'value',
+        message: reader.alternative_buffer
+    }
     const prompt_enableImgPreloading: PromptObj = {
         type: 'toggle',
         name: 'value',
@@ -508,6 +513,7 @@ export const readerConfigurationPrompt = () => {
         Object.keys(instance.settings).map((key) => [key, key])
     ) as { [key in keyof Settings]: keyof Settings }
     const currentSettings = instance.settings
+    const strBool = (x: boolean) => x ? configuration.yes : configuration.no
     const choices: Choice[] = [
         {
             title: prompt_graphicProtocol.message as string,
@@ -519,14 +525,14 @@ export const readerConfigurationPrompt = () => {
         },
         {
             title: prompt_forceAscii.message as string,
-            description: currentSettings.reader_forceAscii ? 'enabled' : 'disabled',
+            description: strBool(currentSettings.reader_forceAscii),
             value: {
                 target: setting.reader_forceAscii,
                 prompt: prompt_forceAscii
             }
         }, {
             title: prompt_enableImgPreloading.message as string,
-            description: currentSettings.reader_enableImgPreloading ? 'enabled' : 'disabled',
+            description: strBool(currentSettings.reader_enableImgPreloading),
             value: {
                 target: setting.reader_enableImgPreloading,
                 prompt: prompt_enableImgPreloading
@@ -558,6 +564,13 @@ export const readerConfigurationPrompt = () => {
             value: {
                 target: setting.reader_maxImgWidth,
                 prompt: prompt_maxRenderWidth
+            }
+        },{
+            title: prompt_alternativeBuffer.message as string,
+            description: strBool(currentSettings.reader_alternative_buffer),
+            value: {
+                target: setting.reader_alternative_buffer,
+                prompt: prompt_alternativeBuffer
             }
         }, {
             title: chapter_access_options.exit.title,
