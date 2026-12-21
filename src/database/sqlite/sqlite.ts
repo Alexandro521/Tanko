@@ -449,8 +449,9 @@ export class SqliteDB{
                     SET 
                     version_ = $version,
                     need_browser = $need_browser,
-                    module_path = $module_path;
-                    WHERE name_ = $name;
+                    module_path = $module_path
+                    WHERE 
+                    name_ = $name
                     `)
         } else {
             statement = this.database.prepare(`
