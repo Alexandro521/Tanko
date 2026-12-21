@@ -1,6 +1,6 @@
 {
     "meta": {
-        "lang_version": "1.5",
+        "lang_version": "1.6",
         "lang": "es"
     },
     "main_sections": {
@@ -156,6 +156,7 @@
         "reader": {
           "graphic_protocol": "Protocolo de imagen",
           "force_ascii": "Forzar renderizado ascii",
+          "alternative_buffer": "Buffer alternativo",
           "page_preloading": "Precargar paginas",
           "page_preloading_strategy": "Estrategia de precarga",
           "page_fit": "Ajuste de resolucion de pagina",
