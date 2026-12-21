@@ -85,7 +85,7 @@ export class providerManager {
             need_browser: props.need_browser,
             version: props.version
         })
-        await wr 
+        await wr
     }
     async updateProvider(prov: Provider) {
       const regist = await this.getRegistry()
@@ -102,7 +102,7 @@ export class providerManager {
           break
           default:
             try {
-              await this.downloadProvider(prov)  
+              await this.downloadProvider(providerTarget)  
             } catch (e) {
               if(e instanceof Error)
                 Notify.pushMessage('Error while attempting to update the provider; please try again. \n'+e.message, '', 'error')
