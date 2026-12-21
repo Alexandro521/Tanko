@@ -14,6 +14,7 @@ import {Axios as axios} from "axios"
 import  { type DbProvider } from "../database/sqlite/sqlite.ts";
 import { providerManager } from "./providers.ts";
 import prompts from "@alex_521/prompts";
+import { enterAlternativeScreen, exitAlternativeScreen } from 'ansi-escapes'
 const loader = ora()
 
 type ConfigurationEvents = {
@@ -49,6 +50,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
     conf_session!: SessionConfiguration
 
     public settings: Settings = {
+        reader_alternative_buffer: true,
         tanko_isFirstRun: true,
         languageISO: 'en',
         preferedLanguageISO: 'any',
@@ -61,7 +63,6 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         provider: {name: 'mangadex', need_browser: false},
         downloader_path: DOWNLOADS_DEFAULT_DIR,
         //customBrowserHandlePath: 'NULL',
-        
         reader_forceAscii: false,
         reader_forceImgProtocol: 'default',
         reader_maxImagePreloading: 5,
@@ -96,6 +97,18 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         this.on('error', (e) => {
             loader.stop()
             Notify.pushError(e)
+        })
+        this.on('atomicupdate', (setting_key)=>{
+            switch(setting_key){
+                case "reader_alternative_buffer":{
+                    if(this.settings.reader_alternative_buffer){
+                        process.stdout.write(enterAlternativeScreen)
+                    }else {
+                        process.stdout.write(exitAlternativeScreen)
+                    }
+                    break
+                }
+            }
         })
     }
     static async getInstance() {
@@ -135,8 +148,12 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
                     reader_enableImgPreloading: settings?.reader_enableImgPreloading ?? self.reader_enableImgPreloading,
                     reader_imgPreloadingStrategy: settings?.reader_imgPreloadingStrategy ?? self.reader_imgPreloadingStrategy,
                     reader_imgFit: settings?.reader_imgFit ?? self.reader_imgFit,
-                    reader_maxImgWidth: settings?.reader_maxImgWidth ?? self.reader_maxImgWidth
+                    reader_maxImgWidth: settings?.reader_maxImgWidth ?? self.reader_maxImgWidth,
+                    reader_alternative_buffer: settings?.reader_alternative_buffer ?? self.reader_alternative_buffer
                 }
+            }
+            if(!this.settings.reader_alternative_buffer){
+                process.stdout.write(exitAlternativeScreen)
             }
             const prov = await providerManager.getInstance()
             await prov.versionLens()

@@ -183,6 +183,7 @@ export interface Settings {
     image_maxCacheByteLength: number,
     image_maxCacheLength: number,
     /* Terminal Reader */
+    reader_alternative_buffer: boolean
     reader_forceAscii: boolean
     reader_forceImgProtocol: TermImgProtocolName
     reader_maxImagePreloading: number
