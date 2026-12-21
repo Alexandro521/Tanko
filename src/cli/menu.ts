@@ -42,6 +42,7 @@ import { UserLists } from "../functions/userlists.ts";
 import { dowloadProgress } from "./indicators.ts";
 import  { type SqliteDB } from "../database/sqlite/sqlite.ts";
 import { TimeTracker } from "../trackers/local.ts";
+import supportsHyperlinks from "supports-hyperlinks";
 
 let DB: SqliteDB; 
 const TIME_TRACKER = TimeTracker.getInstance()
@@ -425,13 +426,15 @@ export async function downloadSection(mangaInfo: MangaInfo, chapterList: Chapter
       serverName: server.name,
       pages: pagesUrls,
     }
-    downloaderInstace.event.on('done', () => {
+    downloaderInstace.event.on('done', (_, path) => {
       const noti = Notify.getInstace()
-      noti.push({
+      const title = chalk.underline.blueBright(chapterTranslate.title)
+      const link = supportsHyperlinks.stdout ? ansi.link(title, path) + ' downloaded': title +' downloaded\n'+path
+       noti.push({
         title: i18nLanguage.configuration.downloads.complete,
         type: NotifyType.event,
         message:
-          `${mangaInfo.title} chapter, ${ansi.link(chalk.underline.blueBright(chapterTranslate.title), DOWNLOADS_DEFAULT_DIR)} downloaded`
+          `${mangaInfo.title} chapter, ${link}`
       })
     })
 
