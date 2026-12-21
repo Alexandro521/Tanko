@@ -41,10 +41,12 @@ if(process.argv.length > 2){
   process.exit()
 }
 await TerminalControl.getWindowDimension()
-stdout.write(ansi.enterAlternativeScreen);
+const confInstance = await Configuration.getInstance()
+if(confInstance.settings.reader_alternative_buffer){
+  stdout.write(ansi.enterAlternativeScreen);
+}
 versionChecker()
 const notify = Notify.getInstace()
-const confInstance = await Configuration.getInstance()
 
 if (confInstance.settings.tanko_isFirstRun) {
   notify.push({
