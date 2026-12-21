@@ -9,7 +9,6 @@ import { EventEmitter } from 'events';
 import { DownloadFormat, UNITS } from '../types/enum.js';
 import type { ChapterPage, DownloadProps, FormatProps, ImgBuffer } from '../types/types.js';
 import { Net, RequestStatus } from './net.ts';
-import { Notify } from './notify.ts';
 import sharp from 'sharp';
 import { Alarm } from '../shared.ts';
 
