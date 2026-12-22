@@ -1,8 +1,6 @@
 import prompts, { type Choice, type PromptObject } from "@alex_521/prompts";
-//import esc from "ansi-escapes";
-//import { DOWNLOADS_DEFAULT_DIR, WELCOME_MESSAGE } from "../const.js";
 import { Configuration } from "../functions/configuration.ts";
-import { mangaServerRegister as ServerRegister, type Client } from "../servers/port.ts";
+
 import {
   accoutOptionsPrompt,
   accoutPrompt,
@@ -11,10 +9,17 @@ import {
   languagePrompt,
   readerConfigurationPrompt,
   serverPrompt,
+  providerRepositoryPrompt,
   type ConfigurationSettingPrompt,
+  providerListManagment,
 } from "./prompts.js";
 import { ConfigurationOptions, SignalsCodes } from "../types/enum.ts";
 import type {Settings, TrackerProps } from "../types/types.ts";
+import { providerManager } from "../functions/providers.ts";
+
+import chalk from "chalk";
+import { Notify } from "../functions/notify.ts";
+
 
 export async function configurationTui() {
   const configuration = await Configuration.getInstance();
@@ -57,21 +62,49 @@ export async function configurationTui() {
   }
 }
 async function providerConfigurationTui() {
+  try{
+  const cfg = await Configuration.getInstance()
+  const {provider} = await cfg.getLanguageInterface()
+  const mng = await providerManager.getInstance()
   const configInstance = await Configuration.getInstance()
   const languageInterface = await configInstance.getLanguageInterface()
   const { configuration: localizedConfig } = languageInterface
-  const serverChoices = ServerRegister.map((server): Choice => ({
-      value: server,
-      title: server.name,
-      description: `${localizedConfig.need_browser} ${server.need_browser ? localizedConfig.yes : localizedConfig.no}`,
-  }));
-
   while (true) {
-    const server = await prompts(
-      serverPrompt(configInstance.settings.provider.name, serverChoices));
-    if (!server.target) break;
-    await configInstance.conf_provider.setServer(server.target)
+    const providers = mng.getInstalled()
+    const serverChoices: Choice[] = [
+      {
+        title: chalk.magenta(provider.get),
+        value: SignalsCodes.get_providers_option,
+        description: provider.get_dec
+      },
+      {
+        title: chalk.magenta(provider.management),
+        value: SignalsCodes.manage_provider_list,
+      }
+    ]
+    providers.forEach(e => {
+      serverChoices.push({
+        title: e.name,
+        description: `${localizedConfig.need_browser} ${e.need_browser ? localizedConfig.yes : localizedConfig.no}`,
+        value: e,
+      })
+    })
+    const providerChoice = await prompts(serverPrompt(configInstance.conf_provider.settings?.name || 'none', serverChoices) );
+    if (!providerChoice.target || providerChoice.target === SignalsCodes.exit ) break;
+    else if(providerChoice.target === SignalsCodes.get_providers_option){
+      await providerRepositoryPrompt()
+    } else if (providerChoice.target === SignalsCodes.manage_provider_list) {
+      await providerListManagment()
+    } else {
+      Notify.pushMessage(providerChoice.target.name || 'undef')
+      await configInstance.conf_provider.setProviderByName(providerChoice.target.name)
+    }
   }
+}catch(e){
+  if(e instanceof Error){
+    Notify.pushError(e)
+  }
+}
 }
 
 async function sessionConfigurationTui() {
@@ -141,5 +174,3 @@ async function historyConfigurationTui(){
       break
   }
 }
-
-async function downloads() {}

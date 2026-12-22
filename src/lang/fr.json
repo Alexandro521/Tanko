@@ -1,6 +1,6 @@
 {
     "meta": {
-        "lang_version": "1.2",
+        "lang_version": "1.4",
         "lang": "fr"
     },
     "main_sections": {
@@ -31,12 +31,28 @@
         "exit": {
             "title": "Quitter",
             "alt": "Quitter"
+        },
+        "my_list": {
+            "title": "Mes listes",
+            "alt": "Mes listes"
         }
     },
     "generics_words": {
     "chapters": "Chapitres",
     "progress": "Progression",
-    "read": "Lire"
+    "read": "Lire",
+    "cancel": "Annuler",
+    "update": "Mettre à jour",
+    "uninstall": "Désinstaller",
+    "default": "Par défaut",
+    "private": "Privé",
+    "public": "Public",
+    "settings": "Paramètres",
+    "managment": "Gestion",
+    "language": "langue",
+    "version": "version",
+    "author": "auteur",
+    "status": "statut"
     },
     "chapter_access_options": {
         "read": {
@@ -140,6 +156,7 @@
         "reader": {
           "graphic_protocol": "Protocole d'image",
           "force_ascii": "Forcer le rendu ascii",
+          "alternative_buffer": "Tampon alternatif",
           "page_preloading": "Précharger les pages",
           "page_preloading_strategy": "Stratégie de préchargement",
           "page_fit": "Ajustement de la résolution de page",
@@ -288,6 +305,48 @@
         "void_Section": {
             "msg": "Cet endroit est vide",
             "hint": ""
-        }
+        },
+        "list_already_exist_entry": "cette entrée existe déjà",
+        "list_name_length": "Le nom de la liste doit comporter au moins 3 lettres et ne pas contenir de caractères spéciaux.",
+        "list_exists": "Une liste portant le même nom existe déjà.",
+        "provider_registy": "Erreur lors de la tentative de récupération du registre des fournisseurs"
+    },
+    "others": {
+        "added_to_list": "ajouté à la liste",
+        "back_esc": "Échap pour revenir au menu précédent",
+        "group_reading_history": "Regrouper l'historique de lecture par manga",
+        "max_render_width_hint": "Lorsqu'une image est redimensionnée, sa largeur ne dépassera pas cette valeur ; cela s'applique uniquement en mode de rendu Cover.",
+        "confirm_question": "Êtes-vous sûr ? Cette action est irréversible !",
+        "update_avalible": "Mise à jour disponible",
+        "the_list": "la liste",
+        "has_been": "a été",
+        "deleted": "supprimée",
+        "installed": "installée",
+        "uninstalled": "désinstallée",
+        "renamed_to": "renommée en",
+        "the_visibility_of_list": "La visibilité de la liste",
+        "has_changed_to": "a été changée en"
+    },
+    "list": {
+        "add": "ajouter à la liste",
+        "remove": "retirer de la liste",
+        "sync": "Synchroniser",
+        "sync_desc": "Synchroniser la liste avec AniList",
+        "delete": "Supprimer",
+        "delete_dec": "Supprimer la liste",
+        "create": "Créer une liste",
+        "conf": "Paramètres de la liste",
+        "list_name": "Nom de la liste",
+        "list_name_update": "Mettre à jour le nom de la liste",
+        "list_name_hint": "Entrez le nom de la liste",
+        "name": "Nom",
+        "create_visibility": "Visibilité",
+        "edit": "Modifier la liste",
+        "list_visibility": "Visibilité de la liste"
+    },
+    "provider": {
+        "get": "Obtenir plus de fournisseurs",
+        "get_dec": "Télécharger des fournisseurs depuis le dépôt tanko",
+        "management": "Gérer les fournisseurs"
     }
 }

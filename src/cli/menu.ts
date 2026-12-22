@@ -1,7 +1,6 @@
 import ora from "ora";
 import prompts, {type Choice } from "@alex_521/prompts";
 import { terminalReader } from "./reader.ts";
-import { SqliteDB } from "../database/sqlite/sqlite.ts";
 import type {
   Chapter,
   DownloadProps,
@@ -38,15 +37,16 @@ import { Notify, NotifyType } from "../functions/notify.ts";
 import ansi from 'ansi-escapes'
 import chalk from "chalk";
 import { DOWNLOADS_DEFAULT_DIR, GLOBAL_STORAGE } from "../const.ts";
-import type { ListRecord, ReadHistoryObject, UserlistsTable } from "../types/database.js";
+import type { ListRecord, ReadHistoryObject, UserlistsTable } from "../types/database.ts";
 import { UserLists } from "../functions/userlists.ts";
 import { dowloadProgress } from "./indicators.ts";
-import { stdout } from "node:process";
-//import { TimeTracker } from "../trackers/local.ts";
+import  { type SqliteDB } from "../database/sqlite/sqlite.ts";
+import { TimeTracker } from "../trackers/local.ts";
+import supportsHyperlinks from "supports-hyperlinks";
 
-const DB = await SqliteDB.getInstance()
-//const TIME_TRACKER = TimeTracker.getInstance()
-//TIME_TRACKER.track('session', 'global', {})
+let DB: SqliteDB; 
+const TIME_TRACKER = TimeTracker.getInstance()
+TIME_TRACKER.track('session', 'global', {})
 
 const LOADER = ora();
 const CONF = await Configuration.getInstance()
@@ -71,6 +71,8 @@ const pushError = (e: any) => {
 }
 
 export async function main() {
+  const { SqliteDB } = await import("../database/sqlite/sqlite.ts")
+  DB = await SqliteDB.getInstance()
   setI18n( await CONF.getLanguageInterface() )
   let mangaProvider = CONF.conf_provider.provider
   CONF.on('updateprovider', (e) => mangaProvider = e)
@@ -80,7 +82,8 @@ export async function main() {
     while (mainLoop) {
       const main = await prompts(mainPrompt());
       if (!main?.target || main.target === SignalsCodes.exit){
-        break
+          TIME_TRACKER.stop('session')
+          break
       }
       switch (main.target) {
         case SignalsCodes.search_section:
@@ -198,9 +201,9 @@ async function loadProviderByName(newProvider: ServerName) {
   const currentProvider = CONF.conf_provider.settings.name
   let provInstance = CONF.conf_provider.providerInstance
   if (newProvider !== currentProvider) {
-    LOADER.start(`changing provider to: ${newProvider}`)
+    //LOADER.start(`changing provider to: ${newProvider}`)
     provInstance = await CONF.conf_provider.setProviderByName(newProvider) || provInstance
-    if (LOADER.isSpinning) LOADER.stop()
+   // if (LOADER.isSpinning) LOADER.stop()
   }
   return provInstance
 }
@@ -218,17 +221,18 @@ async function sectionHistory(provider: MangaProvider) {
       }
       if(historyGroupByManga){
         const filterMap: {[key:string]: any} = {}
-        const groupHistory = historyList.filter((e)=>{
-          if(filterMap[e.manga_src]) return false
+        const groupHistory = historyList.filter((e) => {
+          if (filterMap[e.manga_src] === 1) return false
           else {
             filterMap[e.manga_src] = 1
             return true
           }
         })
+        
         historyList = groupHistory;
       }
       const historySelect = await prompts(
-        historySectionPrompt(historyList.slice(0, Math.min(historyList.length-1,settings.history_maxSize))
+        historySectionPrompt(historyList.slice(0, Math.min(historyList.length,settings.history_maxSize))
         .map(
           (e, i): Choice => ({
             title: historyGroupByManga ? e.manga_title : e.chapter_title,
@@ -422,13 +426,15 @@ export async function downloadSection(mangaInfo: MangaInfo, chapterList: Chapter
       serverName: server.name,
       pages: pagesUrls,
     }
-    downloaderInstace.event.on('done', () => {
+    downloaderInstace.event.on('done', (_, path) => {
       const noti = Notify.getInstace()
-      noti.push({
+      const title = chalk.underline.blueBright(chapterTranslate.title)
+      const link = supportsHyperlinks.stdout ? ansi.link(title, path) + ' downloaded': title +' downloaded\n'+path
+       noti.push({
         title: i18nLanguage.configuration.downloads.complete,
         type: NotifyType.event,
         message:
-          `${mangaInfo.title} chapter, ${ansi.link(chalk.underline.blueBright(chapterTranslate.title), DOWNLOADS_DEFAULT_DIR)} downloaded`
+          `${mangaInfo.title} chapter, ${link}`
       })
     })
 
@@ -560,13 +566,19 @@ async function displayUserList(list: UserlistsTable) {
             break
           }
           case SignalsCodes.get_chapters_list: {
-            const mangaInfo = historyIndex > -1 ? history[historyIndex].manga_provider :  DB.getMangaInfoById(target.manga_id)?.provider
-            if (mangaInfo && await loadProviderByName(mangaInfo as ServerName)) {
+            try{
+
+              const mangaInfo = historyIndex > -1 ? history[historyIndex].manga_provider :  DB.getMangaInfoById(target.manga_id)?.provider
+              if (mangaInfo && await loadProviderByName(mangaInfo as ServerName)) {
               await sectionChapterList(
                 CONF.conf_provider.providerInstance,
                 { src: target.manga_id, title: target.title })
+              }
+              break
+            }catch(e){
+              if( e instanceof Error)
+                Notify.pushError(e)
             }
-            break
           }
         }
       }

@@ -13,6 +13,10 @@ export enum ConfigurationOptions {
 }
 
 export enum SignalsCodes {
+    provider_uninstall = 343242,
+    provider_update = 13132,
+    manage_provider_list = 1233,
+    get_providers_option =1222,
     see_profile =423,
     logout_accout =421,
     download_chapter = 46,

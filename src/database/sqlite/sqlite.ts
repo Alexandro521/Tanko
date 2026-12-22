@@ -1,4 +1,3 @@
-import { RUNTIME_ENV, SQLITE_DATABASE_PATH } from '../../const.ts'
 import { sort as versionSort, clean as cleanVersionStr } from 'semver'
 import fs from 'fs'
 import path from 'path'
@@ -13,17 +12,26 @@ import type {
     DateTimeString
 } from '../../types/database.ts'
 import type { TrackerObject } from '../../trackers/local.ts'
-
+import { createPathIfNotExists, getRuntimeEnvironment } from '../../utils.ts'
 export type SupporRuntime = keyof typeof databaseMultiplexer
 export type DatabaseRuntime = ExtractFnType<typeof databaseMultiplexer[SupporRuntime]>
 export type BunDB = ExtractFnType<typeof databaseMultiplexer['Bun']>
 export type NodeDB = ExtractFnType<typeof databaseMultiplexer['Node']>
+export interface DbProvider {
+    name: string,
+    version: string,
+    need_browser: boolean,
+    module_path: string
+}
+import { SQLITE_DATABASE_PATH, DATA_DEFAULT_DIR } from '../../const.ts'
 
 const databaseMultiplexer = {
     "Node": async () => {
         const { DatabaseSync } = await import('node:sqlite')
         const database = new DatabaseSync(SQLITE_DATABASE_PATH, {
-          enableForeignKeyConstraints: true
+          enableForeignKeyConstraints: true,
+          enableDoubleQuotedStringLiterals: true,
+        //  allowUnknownNamedParameters: true
         })
         return database
     },
@@ -42,16 +50,18 @@ type AsbtractBindEvents = {
     'unsuported': []
 }
 
+const runtime = getRuntimeEnvironment()
+
 export class AbstractBind extends EventEmitter<AsbtractBindEvents>{
     database!: DatabaseRuntime
     protected constructor() {
         super()
         const supportsRuntimes = Object.keys(databaseMultiplexer);
-        if (!supportsRuntimes.includes(RUNTIME_ENV)) {
+        if (!supportsRuntimes.includes(runtime)) {
             this.emit('unsuported')
             return
         }
-        databaseMultiplexer[RUNTIME_ENV as SupporRuntime]().then((db)=>{
+        databaseMultiplexer[runtime as SupporRuntime]().then((db)=>{
             this.database = db
             this.emit('load')
         }).catch(() => {
@@ -59,7 +69,8 @@ export class AbstractBind extends EventEmitter<AsbtractBindEvents>{
         })
     }
     static async new(){
-        return new Promise<AbstractBind>((resolve, reject) => {
+        return new Promise<AbstractBind>(async (resolve, reject) => {
+            await createPathIfNotExists(DATA_DEFAULT_DIR)
             const instance = new AbstractBind()
             instance.on('load', ()=> resolve(instance))
             instance.on('errload', reject)
@@ -67,10 +78,10 @@ export class AbstractBind extends EventEmitter<AsbtractBindEvents>{
         })
     }
     run(query: string){
-        if(RUNTIME_ENV === 'Bun'){
+        if(runtime === 'Bun'){
             const db = this.database as BunDB
             db.run(query)
-        }else if(RUNTIME_ENV === 'Node'){
+        }else if(runtime === 'Node'){
             const db = this.database as NodeDB
             db.exec(query)
         }
@@ -107,7 +118,7 @@ export class SqliteDB{
               }
           }
       }
-     //   try {
+        try {
             if (this._getTableInfo('patches')) {
                 const patchesURL = new URL('./patches', import.meta.url)
                 const patchesFs = fs.readdirSync(patchesURL)
@@ -130,11 +141,11 @@ export class SqliteDB{
                     'error'
                 )
             }
-       /* }catch(e){
+        }catch(e){
             if(e instanceof Error){
                 Notify.pushMessage(e.message, 'Database Init', 'error')
             }
-        }*/
+        }
     }
     _getTableInfo(tableName: string) {
       const statement = this.database
@@ -419,6 +430,45 @@ export class SqliteDB{
     exists(table: string, where: string){
         const existStatement = this.database.prepare(`SELECT EXISTS (SELECT 1 FROM ${table} WHERE ${where}) AS has`)
         return existStatement.get() as {has: 1 | 0}
+    }
+    getProviders(){
+        const statement = this.database.prepare(`
+            SELECT 
+            name_ as name, 
+            version_ as version, 
+            need_browser,
+            module_path
+            FROM providers;`)
+        return statement.all() as DbProvider[] | undefined
+    }
+    setProvider({name,version,need_browser,module_path}: DbProvider){
+        let statement: ReturnType<typeof this.database.prepare>;
+        if (this.exists('providers', `name_ = "${name}"`).has) {
+            statement = this.database.prepare(`
+                UPDATE providers
+                    SET 
+                    version_ = $version,
+                    need_browser = $need_browser,
+                    module_path = $module_path
+                    WHERE 
+                    name_ = $name
+                    `)
+        } else {
+            statement = this.database.prepare(`
+                INSERT INTO providers (name_, version_, need_browser, module_path)
+                VALUES ($name, $version, $need_browser, $module_path);
+                `)
+        }
+        //@ts-ignore
+        statement.run({
+            $name: name, 
+            $version: version, 
+            $need_browser: need_browser ? 1 : 0,
+            $module_path: module_path
+        })
+    }
+    deleteProvider(name: string){
+        this.database.run(`DELETE FROM providers WHERE name_ = "${name}";`)
     }
     _dropDatabase(){
 

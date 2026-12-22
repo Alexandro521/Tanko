@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS providers (
+    name_ TEXT PRIMARY KEY NOT NULL,
+    version_ TEXT NOT NULL,
+    need_browser BOOLEAN NOT NULL,
+    module_path TEXT NOT NULL
+);

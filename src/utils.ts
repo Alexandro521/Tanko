@@ -3,14 +3,19 @@ import path from "path";
 import fs from "fs/promises"
 import sanitize from "sanitize-filename";
 import { stdout } from "node:process";
-import type { DateString, DateTimeString, TimeString } from "./types/database.js";
 import axios from "axios"
 import ansi from 'ansi-escapes'
-import pkgInfo from "../package.json" with {type: 'json'}
 import { Notify, NotifyType } from "./functions/notify.ts"
 import chalk, { type ColorName } from "chalk"
 import supportsHyperlinks from "supports-hyperlinks"
-
+import userAgents from './json/user_agents.json' with {type: "json"}
+import { randomInt } from "node:crypto";
+import { TANKO_META } from "./const.ts";
+import { lt } from "semver";
+import type { constants } from "node:buffer";
+export const getUserAgent = () => {
+   return userAgents.agents[randomInt(userAgents.agents.length)]
+}
 export function timeDiff(time: number) {
   const currentTime = new Date();
   const readTime = new Date();
@@ -183,7 +188,7 @@ export async function makeDir(root: string, ...paths: string[]) {
   const absolutePath = path.join(root, ...sanitizePaths)
   await fs.mkdir(
     absolutePath,
-    { recursive: true }
+    { recursive: true, mode: 0o700 }
   )
   return absolutePath
 }
@@ -313,20 +318,20 @@ export async function versionChecker() {
     try {
         const res = await axios.get('https://registry.npmjs.org/tanko')
         const versions = Object.keys(res.data.versions)
-        const lastVersion = versions[versions.length - 1]
+        const regitryVersion = versions[versions.length - 1]
         const releaseUrl = 'https://github.com/Alexandro521/Tanko/releases'
         const link = supportsHyperlinks.stdout ? ansi.link(chalk.underline.blueBright('releases'), releaseUrl) : chalk.underline.blueBright(releaseUrl)
-        if (pkgInfo.version !== lastVersion) {
+        if (lt(TANKO_META.version, regitryVersion)) {
             const message = `
 A new version of Tanko is available!
-${chalk.redBright(pkgInfo.version)} ${chalk.blueBright('→')} ${chalk.greenBright(lastVersion)}
+${chalk.redBright(TANKO_META.version)} ${chalk.blueBright('→')} ${chalk.greenBright(regitryVersion)}
 Run: ${chalk.blueBright('$pnpm add -g tanko')} to update to the latest version and enjoy the new features.
 
 Go to ${link} to view the release notes`
         const notify = Notify.getInstace()
 
             notify.push({
-                title: `Update avalible ${lastVersion}`,
+                title: `Update avalible ${regitryVersion}`,
                 type: NotifyType.message,
                 message
             })
@@ -418,30 +423,7 @@ export function progressBar(options: ProgresBarOptions) {
   ]
   return output.join('')
 }
-/*
-const options:ProgresBarOptions = {
-  progress: 50,
-  length: 50,
-  tipChar: '>',
-  defaultChar: '━',
-  startChar: '$',
-  percentColor: 'auto',
-  progressChar: '━',
-  showProgress: true,
-  progressColor: {
-    0: 'red',
-    25: 'yellow',
-    40: 'yellowBright',
-    60: 'green',
-    75: 'greenBright',
-    85: 'cyan',
-    90: 'cyanBright'
-  }
-}
-for(let i =0; i <= 100; i+= 10){
-  console.log(progressBar({...options, progress: i}))
-}
-*/
+
 export function ObjectDiff<T extends Object>(a: T, b: T){
   let diffC = 0
   type Key = keyof T
@@ -449,4 +431,51 @@ export function ObjectDiff<T extends Object>(a: T, b: T){
     diffC += a[<Key>k] === b[<Key>k] ? 1 : 0
   })
   return diffC
+}
+
+export const lexicographicSort = (a:string, b:string) =>{
+    const minLength = Math.min(a.length, b.length)
+    let e = 0
+    for(let i = 0; i < minLength; i++){
+        e = a.charCodeAt(i) - b.charCodeAt(i)
+        if(e !== 0) break
+    }
+    return e
+}
+
+export async function createPathIfNotExists(path: string){
+  return new Promise(async (resolve)=>{
+    try{
+      await fs.access(path)
+      resolve(path)
+    }catch(e){
+      await fs.mkdir(path, {recursive: true})
+      resolve(path)
+    }
+  })
+}
+
+export function objectValidator<T extends Object>(template: T, object: T): boolean {
+  if(typeof template !== 'object' || typeof object !== 'object'){
+    throw new Error("The provided parameters are not of the Object data type.")
+  }
+  const templateEntries = Object.entries(template)
+  for(const [key, value] of templateEntries){
+    if(Object.hasOwn(object, key)){
+        const type = typeof object[key as keyof T]
+        if(type !== typeof value){
+          throw new Error(`Incorrect data type; expected: ${typeof value}, but the provided value is of type ${type}. In property "${key}".`)
+        }
+        if (typeof value === 'object' && !Array.isArray(value)) {
+          objectValidator<any>(value, object[key as keyof T])
+        }
+      }else {
+        throw new Error(`The property ${key} does not exist on the provided object.`)
+      }
+  }
+  return true
+}
+
+export function minmax(value: number, min: number = Number.MIN_SAFE_INTEGER, max: number = Number.MAX_SAFE_INTEGER){
+  return Math.max(min, Math.min(max, value))
 }
