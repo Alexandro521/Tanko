@@ -27,7 +27,8 @@ jobs:
           cache: 'pnpm'
           always-auth: true
 
-
+      - name: Install TypeScript globally
+        run: pnpm add -g typescript
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
 
