@@ -56,7 +56,7 @@
     "@alex_521/prompts": "0.2.2",
     "ansi-escapes": "7.3.0",
     "archiver": "8.0.0",
-    "axios": "1.21.0",
+    "axios": "1.22.0",
     "boxen": "9.0.0",
     "chalk": "6.0.1",
     "cheerio": "1.2.0",
