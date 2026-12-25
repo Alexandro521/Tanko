@@ -17,10 +17,11 @@ import type { UserlistsTable } from "../types/database.js";
 import { providerManager, type Provider } from "../functions/providers.ts";
 import { stripVTControlCharacters } from "node:util";
 import supportsHyperlinks from "supports-hyperlinks";
-
+import ora from "ora";
+const loader = ora()
 const instance = await Configuration.getInstance()
 const notify = Notify.getInstace()
-let { err_messages, configuration, generics_words, main_sections, chapter_access_options, list, others } = await instance.getLanguageInterface()
+let { err_messages, configuration, generics_words, main_sections, chapter_access_options, list, others, loading_states } = await instance.getLanguageInterface()
 
 const sectionTitle = (title: string, root?: string) => {
   const s = root ? `${root} > ${title}` : title
@@ -926,7 +927,11 @@ export async function providerRepositoryPrompt() {
       const prompt = await prompts(SectionPrompt(regist.name, choices,regist.version, 0, 'select'))
       if( prompt.target ){
         const data = <Provider> prompt.target
-        await mng.downloadProvider(data)
+          if (!loader.isSpinning)
+              loader.start(loading_states.default_loading + '...')
+          await mng.downloadProvider(data)
+          if (loader.isSpinning)
+              loader.stop()
         Notify.pushMessage(`${data.name} ${others.has_been} ${others.installed}`, '', 'event')
       } else break
     }catch(e){
