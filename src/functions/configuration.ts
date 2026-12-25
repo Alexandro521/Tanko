@@ -57,6 +57,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         history_maxSize: 256,
         history_filterByProvider: true,
         history_groupByManga: true,
+        history_active: true,
         image_maxCacheLength: 24,
         image_maxCacheByteLength: 64 * 1024,
         search_deepSearch: false,
@@ -69,7 +70,11 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         reader_enableImgPreloading: true,
         reader_imgPreloadingStrategy: "around",
         reader_imgFit: "contain",
-        reader_maxImgWidth: 8096
+        reader_maxImgWidth: 8096,
+        reader_page_lifetime: 0,
+        track_read_history: true,
+        track_share_rh_anilist: true,
+        track_time_track: true
     } as const
 
     private  constructor() {

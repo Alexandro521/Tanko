@@ -174,6 +174,7 @@ export interface Settings {
     languageISO: AvalibleLangs,
     preferedLanguageISO: Translations | 'any',
     /* Read History */
+    history_active: boolean
     history_groupByManga:  boolean,
     history_filterByProvider: boolean,
     history_maxSize: number,
@@ -191,6 +192,11 @@ export interface Settings {
     reader_imgPreloadingStrategy: ImgPreloadingStrategy
     reader_imgFit: 'contain' | 'cover'
     reader_maxImgWidth: number
+    reader_page_lifetime: number
+    /* Tracker */
+    track_share_rh_anilist: boolean
+    track_read_history: boolean
+    track_time_track: boolean
 }
 
 type ImgPreloadingStrategy = 'around' | 'fill' | 'forward'
