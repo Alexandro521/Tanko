@@ -158,6 +158,11 @@ const OptionsFactory = () => {
             title: configuration.options.history,
             value: ConfigurationOptions.history
         },
+        cfg_history_delete: {
+            title: list.delete,
+            value: SignalsCodes.delete_from_history,
+            description: ''
+        },
         accout_see: {
             title: configuration.accouts.profile,
             value: SignalsCodes.see_profile
@@ -338,6 +343,7 @@ export const historyOptionsPropmts = (title: string) => {
         $.getChapters,
         $.list_add,
         $.download,
+        $.cfg_history_delete,
         //ChapterAccessOptions.suscribe,
         $.exit,
     ], title, 0, 'select')
