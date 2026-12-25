@@ -1,6 +1,6 @@
 {
     "meta": {
-        "lang_version": "1.4",
+        "lang_version": "1.5",
         "lang": "fr"
     },
     "main_sections": {
@@ -227,7 +227,8 @@
         },
         "history": {
           "history_filter": "Filtrer l'historique",
-          "history_size": "Taille de l'historique"
+          "history_size": "Taille de l'historique",
+          "history_enable": "Activer l’historique de lecture"
         },
         
         "unsaved_changes": "Vous avez des modifications non enregistrées. Voulez-vous les enregistrer avant de quitter ?",

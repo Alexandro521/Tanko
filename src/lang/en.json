@@ -1,6 +1,6 @@
 {
     "meta": {
-        "lang_version": "1.6",
+        "lang_version": "1.7",
         "lang": "en"
     },
     "main_sections": {
@@ -227,7 +227,8 @@
         },
         "history": {
           "history_filter": "Filter history",
-          "history_size": "History size"
+          "history_size": "History size",
+          "history_enable": "Enable reading history"
         },
         
         "unsaved_changes": "You have unsaved changes. Do you want to save them before exiting?",

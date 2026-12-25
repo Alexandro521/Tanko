@@ -1,6 +1,6 @@
 {
     "meta": {
-        "lang_version": "1.6",
+        "lang_version": "1.7",
         "lang": "es"
     },
     "main_sections": {
@@ -227,7 +227,8 @@
         },
         "history": {
           "history_filter": "Filtar historial",
-          "history_size": "Tamaño del historial"
+          "history_size": "Tamaño del historial",
+          "history_enable": "Habilitar historial de lectura"
         },
         
         "unsaved_changes": "Tienes cambios sin guardar. ¿Deseas guardarlos antes de salir?",
