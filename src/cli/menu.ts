@@ -213,8 +213,8 @@ async function sectionHistory(provider: MangaProvider) {
   let memoryChoicePosition = 0;
   try {
     while (true) {
-      const historyParse = DB.getReadHistory()
-      let historyList = settings.history_filterByProvider ? historyParse.filter(e => e.manga_provider === provider.name) : historyParse
+      const readHistory = DB.getReadHistory()
+      let historyList = settings.history_filterByProvider ? readHistory.filter(e => e.manga_provider === provider.name) : readHistory
       if (historyList.length < 1) {
         await prompts(voidPrompt(i18nErrors.void_Section.msg));
         break;
@@ -247,24 +247,35 @@ async function sectionHistory(provider: MangaProvider) {
       const mangaTarget = historyList[targetIndex];
       let optionsSelect = {target: SignalsCodes.exit}
       
-      while(true){
+      while (true) {
         optionsSelect = await prompts(
           historyOptionsPropmts(mangaTarget.manga_title)
         );
-        if(optionsSelect.target === SignalsCodes.list_add){
-          await addToUserListPrompt({ 
+        if (optionsSelect.target === SignalsCodes.list_add) {
+          await addToUserListPrompt({
             src: mangaTarget.manga_src,
             title: mangaTarget.manga_title
           })
-        }else {
+        } else {
           break
         }
+      }
+      if (optionsSelect.target === SignalsCodes.delete_from_history) {
+        if (settings.history_groupByManga) {
+          readHistory.forEach((h) => {
+            if (h.manga_src === mangaTarget.manga_src) {
+              DB.deleteFromHistory(h.chapter_src)
+            }
+          })
+        } else {
+          DB.deleteFromHistory(mangaTarget.chapter_src)
+        }
+        continue;
       }
       if (!optionsSelect.target || optionsSelect.target === SignalsCodes.exit) {
         continue;
       }
       provider = await loadProviderByName(mangaTarget.manga_provider)
-
       const historyObject = castHistoryObject(mangaTarget)
       LOADER.start(i18nLoadings.loading_chapters);
       const chapterList = await provider.getChapterList(mangaTarget.manga_src);
