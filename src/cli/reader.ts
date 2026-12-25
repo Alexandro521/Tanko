@@ -150,11 +150,12 @@ export async function terminalReader(props: ReaderProps){
           chapterIndex: chapterInfo.number,
           mangaId: MANGA_INFO.src
         }
-
-        if (!(await LOCAL_TRACKER.exists(localTrackerProps))) {
-          await LOCAL_TRACKER.regist(localTrackerProps)
+        if (CONFIGURATION.settings.track_read_history) {
+          if (!(await LOCAL_TRACKER.exists(localTrackerProps))) {
+            await LOCAL_TRACKER.regist(localTrackerProps)
+          }
+          await LOCAL_TRACKER.markAsRead(localTrackerProps)
         }
-        const mark = LOCAL_TRACKER.markAsRead(localTrackerProps)
         if (ANILIST_TRACKER.isAuth && typeof ANILIST_ID === 'number') {
           await ANILIST_TRACKER.instance.track({
             mediaId: ANILIST_ID,
@@ -162,7 +163,6 @@ export async function terminalReader(props: ReaderProps){
             progress: chapterInfo.number,
             status: MediaListStatus.Current,
           })
-          await mark;
           chapterController.hasBeenTracked = true
         }
       }
