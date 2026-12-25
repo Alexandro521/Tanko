@@ -23,6 +23,7 @@ const instance = await Configuration.getInstance()
 const notify = Notify.getInstace()
 let { err_messages, configuration, generics_words, main_sections, chapter_access_options, list, others, loading_states } = await instance.getLanguageInterface()
 
+const strBool = (x: boolean) => x ? configuration.yes : configuration.no
 const sectionTitle = (title: string, root?: string) => {
   const s = root ? `${root} > ${title}` : title
   return stripVTControlCharacters(s)
@@ -514,7 +515,6 @@ export const readerConfigurationPrompt = () => {
         Object.keys(instance.settings).map((key) => [key, key])
     ) as { [key in keyof Settings]: keyof Settings }
     const currentSettings = instance.settings
-    const strBool = (x: boolean) => x ? configuration.yes : configuration.no
     const choices: Choice[] = [
         {
             title: prompt_graphicProtocol.message as string,
@@ -735,17 +735,22 @@ export const historyConfigurationPrompt = () => {
         initial: instance.settings.history_maxSize,
         message: history.history_size
     }
-    //TODO: i18n
     const history_groupByManga: PromptObject = {
         type: 'toggle',
         name: 'value',
         initial: instance.settings.history_groupByManga,
         message: others.group_reading_history
     }
+    const history_enable: PromptObject = {
+        type: 'toggle',
+        name: 'value',
+        initial: instance.settings.history_active,
+        message: history.history_enable
+    }
     const choices: Choice[] = [
         {
             title: history_filter.message as string,
-            description: instance.settings.history_filterByProvider ? 'enabled' : 'disabled',
+            description: strBool(instance.settings.history_filterByProvider),
             value: {
                 target: 'history_filterByProvider',
                 prompt: history_filter
@@ -761,10 +766,18 @@ export const historyConfigurationPrompt = () => {
         },
         {
             title: history_groupByManga.message as string,
-            description: instance.settings.history_groupByManga ? 'enabled' : 'disabled',
+            description: strBool(instance.settings.history_groupByManga),
             value: {
                 target: 'history_groupByManga',
                 prompt: history_groupByManga
+            } as ConfigurationSettingPrompt
+        },
+        {
+            title: history_enable.message as string,
+            description: strBool(instance.settings.history_active),
+            value: {
+                target: 'history_active',
+                prompt: history_enable
             } as ConfigurationSettingPrompt
         },
         {
