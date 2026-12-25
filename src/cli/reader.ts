@@ -156,7 +156,7 @@ export async function terminalReader(props: ReaderProps){
           }
           await LOCAL_TRACKER.markAsRead(localTrackerProps)
         }
-        if (ANILIST_TRACKER.isAuth && typeof ANILIST_ID === 'number') {
+        if (ANILIST_TRACKER.isAuth && typeof ANILIST_ID === 'number' && CONFIGURATION.settings.track_share_rh_anilist) {
           await ANILIST_TRACKER.instance.track({
             mediaId: ANILIST_ID,
             lastRead: chapterInfo.number,
