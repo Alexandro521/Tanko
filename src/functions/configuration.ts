@@ -70,7 +70,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
         reader_imgPreloadingStrategy: "around",
         reader_imgFit: "contain",
         reader_maxImgWidth: 8096
-    }
+    } as const
 
     private  constructor() {
         super()
@@ -126,40 +126,41 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
     }
     async init() {
         try {
-            const self = this.settings
             if (fs.existsSync(CONFIG_FILE_PATH)) {
-                const settingsFile = await fsPromise.readFile(CONFIG_FILE_PATH)
-                const settings = await JSON.parse(settingsFile.toString()) as Settings
-                this.settings = {
-                    languageISO: settings?.languageISO ?? self.languageISO,
-                    provider: settings?.provider ?? self.provider,
-                    search_deepSearch: settings?.search_deepSearch ?? self.search_deepSearch,
-                    downloader_path: settings?.downloader_path ?? self.downloader_path,
-                    preferedLanguageISO: settings?.preferedLanguageISO ?? self.preferedLanguageISO,
-                    history_maxSize: settings?.history_maxSize ?? self.history_maxSize,
-                    history_filterByProvider: settings?.history_filterByProvider ?? self.history_filterByProvider,
-                    history_groupByManga: settings?.history_groupByManga ?? self.history_groupByManga,
-                    image_maxCacheByteLength: Number(settings?.image_maxCacheByteLength) ?? self.image_maxCacheByteLength,
-                    image_maxCacheLength:  settings?.image_maxCacheLength ?? self.image_maxCacheLength,
-                    tanko_isFirstRun: settings?.tanko_isFirstRun ?? self.tanko_isFirstRun,
-                    reader_forceAscii: settings?.reader_forceAscii ?? self.reader_forceAscii,
-                    reader_forceImgProtocol: settings?.reader_forceImgProtocol ?? self.reader_forceImgProtocol,
-                    reader_maxImagePreloading: settings?.reader_maxImagePreloading ?? self.reader_maxImagePreloading,
-                    reader_enableImgPreloading: settings?.reader_enableImgPreloading ?? self.reader_enableImgPreloading,
-                    reader_imgPreloadingStrategy: settings?.reader_imgPreloadingStrategy ?? self.reader_imgPreloadingStrategy,
-                    reader_imgFit: settings?.reader_imgFit ?? self.reader_imgFit,
-                    reader_maxImgWidth: settings?.reader_maxImgWidth ?? self.reader_maxImgWidth,
-                    reader_alternative_buffer: settings?.reader_alternative_buffer ?? self.reader_alternative_buffer
+                try {
+                    const buffer = await fsPromise.readFile(CONFIG_FILE_PATH, { encoding: 'utf-8' })
+                    const settings = await JSON.parse(buffer)
+                    Object.entries(this.settings).forEach((entr) => {
+                        const key = <keyof Settings> entr[0]
+                        try {
+                            if ( settings[key] !== undefined ) {
+                                const storeValue = settings[key] as never
+                                if (typeof entr[1] !== typeof storeValue) {
+                                    throw new Error(
+                                        `incorrect data type for property "${key}", expected data type: ${typeof entr[1]}, received data type: ${typeof storeValue}`
+                                    )
+                                }
+                                this.settings[key] = storeValue
+                            }
+                        } catch (err) {
+                            if (err instanceof Error) {
+                                Notify.pushMessage("Corrupt configuration file\n" + err.message, "Configuration init", "warning")
+                            }
+                        }
+                    })
+                } catch (err) {
+                    if(err instanceof Error){
+                        Notify.pushError(err)
+                        Notify.pushMessage("Corrupt configuration file", 'Init', 'warning')
+                    }
                 }
             }
             if(!this.settings.reader_alternative_buffer){
                 process.stdout.write(exitAlternativeScreen)
             }
-            const prov = await providerManager.getInstance()
-            await prov.versionLens()
-            await this.setLanguage(this.settings.languageISO)
-            let providerName = this.settings.provider.name
-            await this.conf_provider.setProviderByName(providerName)
+            await this.setLanguage(this.settings.languageISO);
+            (await providerManager.getInstance())?.versionLens()
+            await this.conf_provider.setProviderByName(this.settings.provider.name)
             this.settings.provider = this.conf_provider.settings
             await this.conf_session.login('anilist')
             this.emit('load', this.settings)
