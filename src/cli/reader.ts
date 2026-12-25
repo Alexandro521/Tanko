@@ -458,7 +458,7 @@ export async function terminalReader(props: ReaderProps){
             pagesController.setIndex(ctx.page_index)
             pagesController.setProgress(ctx.pages_read)
           }
-          saveInHistory()
+          if(CONFIGURATION.settings.history_active) saveInHistory()
           /**
            * Run after saving to history to ensure
            * that the record corresponding to the mangaInfo object's ID exists in the database.
@@ -494,7 +494,7 @@ export async function terminalReader(props: ReaderProps){
       const keyEsc = key?.sequence === '\x1B'
 
       if ((keyctrl && keyName === 'c') || keyName === 'q' || keyEsc) {
-        saveInHistory()
+        if(CONFIGURATION.settings.history_active) saveInHistory()
         /**
          * This code is a copy of the one already shown in the chapterLoader function,
          *  and it fulfills the same objective as the previous one,
