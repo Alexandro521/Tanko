@@ -27,7 +27,6 @@ jobs:
           cache: 'pnpm'
           always-auth: true
 
-
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
 

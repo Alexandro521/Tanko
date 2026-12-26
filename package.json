@@ -1,6 +1,6 @@
 {
   "name": "tanko",
-  "version": "2.1.1",
+  "version": "3.0.0",
   "type": "module",
   "description": "Una herramienta para leer y descargar mangas desde la terminal",
   "main": "dist/index.js",
@@ -49,13 +49,14 @@
     "@types/bun": "1.4.4",
     "@types/node": "26.6.5",
     "@types/pdfkit": "0.17.7",
-    "@types/semver": "^7.8.0"
+    "@types/semver": "^7.8.0",
+    "typescript": "^7.1.2"
   },
   "dependencies": {
     "@alex_521/prompts": "0.2.2",
     "ansi-escapes": "7.3.0",
     "archiver": "8.0.0",
-    "axios": "1.20.0",
+    "axios": "1.22.0",
     "boxen": "9.0.0",
     "chalk": "6.0.1",
     "cheerio": "1.2.0",

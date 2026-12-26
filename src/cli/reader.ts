@@ -150,19 +150,19 @@ export async function terminalReader(props: ReaderProps){
           chapterIndex: chapterInfo.number,
           mangaId: MANGA_INFO.src
         }
-
-        if (!(await LOCAL_TRACKER.exists(localTrackerProps))) {
-          await LOCAL_TRACKER.regist(localTrackerProps)
+        if (CONFIGURATION.settings.track_read_history) {
+          if (!(await LOCAL_TRACKER.exists(localTrackerProps))) {
+            await LOCAL_TRACKER.regist(localTrackerProps)
+          }
+          await LOCAL_TRACKER.markAsRead(localTrackerProps)
         }
-        const mark = LOCAL_TRACKER.markAsRead(localTrackerProps)
-        if (ANILIST_TRACKER.isAuth && typeof ANILIST_ID === 'number') {
+        if (ANILIST_TRACKER.isAuth && typeof ANILIST_ID === 'number' && CONFIGURATION.settings.track_share_rh_anilist) {
           await ANILIST_TRACKER.instance.track({
             mediaId: ANILIST_ID,
             lastRead: chapterInfo.number,
             progress: chapterInfo.number,
             status: MediaListStatus.Current,
           })
-          await mark;
           chapterController.hasBeenTracked = true
         }
       }
@@ -443,7 +443,7 @@ export async function terminalReader(props: ReaderProps){
            *  so we remove it from the stack and overwrite that value
            *  with the current pages_read before loading a new chapter.
            */
-          if(!CTL_FLAGS.IS_FIRST_RUN){
+          if(!CTL_FLAGS.IS_FIRST_RUN  && CONFIGURATION.settings.track_time_track){
             const current = TIME_TRACKER.get('manga_reader')
             if(current){
               current.payload.pages_read = pagesController.readPages
@@ -458,16 +458,18 @@ export async function terminalReader(props: ReaderProps){
             pagesController.setIndex(ctx.page_index)
             pagesController.setProgress(ctx.pages_read)
           }
-          saveInHistory()
+          if(CONFIGURATION.settings.history_active) saveInHistory()
           /**
            * Run after saving to history to ensure
            * that the record corresponding to the mangaInfo object's ID exists in the database.
            * This creates a dependency on this function, but let's trust it.
            */
-          TIME_TRACKER.track('manga_reader', chapterInfo.chapterTarget.id, {
-            manga_id: MANGA_INFO.src,
-            pages_read: pagesController.readPages
-          })
+          if (CONFIGURATION.settings.track_time_track) {
+            TIME_TRACKER.track('manga_reader', chapterInfo.chapterTarget.id, {
+              manga_id: MANGA_INFO.src,
+              pages_read: pagesController.readPages
+            })
+          }
         }
         if (LOADER.isSpinning)
           LOADER.stop()
@@ -494,21 +496,23 @@ export async function terminalReader(props: ReaderProps){
       const keyEsc = key?.sequence === '\x1B'
 
       if ((keyctrl && keyName === 'c') || keyName === 'q' || keyEsc) {
-        saveInHistory()
+        if(CONFIGURATION.settings.history_active) saveInHistory()
         /**
          * This code is a copy of the one already shown in the chapterLoader function,
          *  and it fulfills the same objective as the previous one,
          *  overwriting the value of the last chapter read before saving.
          */
-        const current = TIME_TRACKER.get('manga_reader')
-        if (current) {
-          current.payload.pages_read = pagesController.readPages
-          TIME_TRACKER._overrideTop('manga_reader', current)
-        }
-        const readStack = TIME_TRACKER.stop('manga_reader')
-        TIME_TRACKER.drop('manga_reader')
-        if(readStack){
-          DATABASE.insertOnSessionTracker(readStack)
+        if (CONFIGURATION.settings.track_time_track) {
+          const current = TIME_TRACKER.get('manga_reader')
+          if (current) {
+            current.payload.pages_read = pagesController.readPages
+            TIME_TRACKER._overrideTop('manga_reader', current)
+          }
+          const readStack = TIME_TRACKER.stop('manga_reader')
+          TIME_TRACKER.drop('manga_reader')
+          if (readStack) {
+            DATABASE.insertOnSessionTracker(readStack)
+          }
         }
         if(LOADER.isSpinning) LOADER.stop()
         process.removeListener('SIGWINCH', SIGWINCH_HANDLER)
