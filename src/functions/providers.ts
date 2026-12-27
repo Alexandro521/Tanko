@@ -35,8 +35,9 @@ export class providerManager {
   private db!: SqliteDB
   private constructor(dbInstance: SqliteDB){
         this.db = dbInstance;
+        const branch = process.env.DEV === '1' ? 'development' : 'master'
         this.axios = new Axios({
-            baseURL: 'https://raw.githubusercontent.com/Alexandro521/Tanko-providers/refs/heads/master/',
+            baseURL: `https://raw.githubusercontent.com/Alexandro521/Tanko-providers/refs/heads/${branch}/`,
             headers: {
                 'Host': 'raw.githubusercontent.com',
                 'User-Agent': getUserAgent(),
