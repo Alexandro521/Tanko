@@ -189,7 +189,8 @@ export async function terminalReader(props: ReaderProps){
           imgPreloadingStrategy: CONFIGURATION.settings.reader_imgPreloadingStrategy,
           maxImgWidth: CONFIGURATION.settings.reader_maxImgWidth,
           imageFit: CTL_FLAGS.FIT_MODE,
-          position:  props.position
+          position:  props.position,
+          scaleFactor: 1
         }
         if (LOADER.isSpinning)
           LOADER.stop()
