@@ -2,7 +2,7 @@ import { TermImageGraphics } from "./graphics.protocol.ts";
 import { Notify } from "./notify.ts";
 import type { LoadImageProps, TankoTermImgOutput, WSZ } from "../types/types.ts";
 import supportsTerminalGraphics from "supports-terminal-graphics";
-import { Storage, type StorageOptions } from "../shared.ts";
+import { NET_MESSAGE_CODES, Storage, type StorageOptions } from "../shared.ts";
 import { randomInt } from "crypto";
 import { UNITS } from "../types/enum.ts";
 
@@ -16,9 +16,24 @@ export class ImageStorage{
     private bufferImageMap!: Map<string, number>
     readonly storage!: Storage<TankoTermImgOutput | ArrayBuffer >
     constructor(options: StorageOptions) {
-       this.storage = new Storage(options)
-       this.codedImageMap = new Map()
-       this.bufferImageMap = new Map()
+        this.storage = new Storage(options)
+        this.codedImageMap = new Map()
+        this.bufferImageMap = new Map()
+        this.storage.event.on('deleted', (rid, reason)=>{
+            if(reason === NET_MESSAGE_CODES.EXPIRED){
+                const obj = this.codedImageMap.entries().find(v => v[1] === rid)
+                if(obj) {
+                    this.codedImageMap.delete(obj[0])
+                    this.bufferImageMap.delete(obj[0])
+                }else {
+                    const obj = this.bufferImageMap.entries().find(v => v[1] === rid)
+                    if (obj) {
+                        this.codedImageMap.delete(obj[0])
+                        this.bufferImageMap.delete(obj[0])
+                    }
+                }
+            }
+        })
     }
     add(url: string, data: TankoTermImgOutput | ArrayBuffer, ttl?: number){
         let size: number
@@ -38,7 +53,7 @@ export class ImageStorage{
             this.codedImageMap.set(url, key)
             size = data.encodedImg.length
         }
-        this.storage.add(key, data, size, ttl || UNITS.MINUTE_MILISECONDS * 10)
+        this.storage.add(key, data, size, ttl || UNITS.SECOND_MILISECONDS * 10)
     }
 
     delete(url: string){
@@ -96,7 +111,7 @@ export class ImageStorage{
             if(!hasDiff) return
             //special case
             if(supportsTerminalGraphics.stdout.kitty){
-                const imgScale = TermImageGraphics.scaleImg(cache.imgsz.img_originalWidth,cache.imgsz.img_originalHeight, props.wsz, props.imageFit || 'cover', props.maxImgWidth)
+                const imgScale = TermImageGraphics.scaleImg(cache.imgsz.img_originalWidth,cache.imgsz.img_originalHeight, props.wsz, props.imageFit || 'cover', props.maxImgWidth, props.scaleFactor)
                 const imgPosition = TermImageGraphics.calcPosition(props.position, imgScale, props.wsz)    
                 const kittyEncodedImg =  TermImageGraphics.kitty(cache.encodedImg, {imgsz: imgScale, wsz: props.wsz, position: imgPosition})
                 const output: TankoTermImgOutput = {
@@ -127,3 +142,4 @@ export class ImageStorage{
         }
     }
 }
+
