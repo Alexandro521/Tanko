@@ -16,6 +16,7 @@ import { Net, RequestStatus } from "./net.ts";
 import { centerX, isAcceptedContentTypeImage } from "../utils.ts";
 import type { LangIso } from "./lang.ts";
 import { UNITS } from "../types/enum.ts";
+import EventEmitter from "events";
 
 export class PagesControl {
   private pages!: ChapterPage[];
@@ -411,4 +412,70 @@ export class ChapterControl {
         ? 1
         : 0;
   }
+}
+
+
+interface RenderRequest<T extends Object>{
+  pageIndex: number,
+  wsz: WSZ,
+  snapShot: T
+}
+interface RenderEventMap<T extends Object>{
+    "render": [snapShot: RenderRequest<T>]
+}
+type FnValidator<T extends Object> = (flags: T, reject: ()=>void)=>void | Promise<void>
+
+export class RenderTraffic<T extends Object>{
+    event!: EventEmitter<RenderEventMap<T>>
+    renderInst!: PagesControl
+    customValidator!: FnValidator<T> | undefined
+    constructor(renderInstance: PagesControl, validator?: FnValidator<T> | undefined , preserveCursorPosition: boolean = true){
+        this.event = new EventEmitter()
+        this.renderInst = renderInstance
+        if(validator && typeof validator === 'function') this.customValidator = validator
+        this.event.on('render', async ({pageIndex, wsz, snapShot})=>{
+            let status = true
+            if(pageIndex !== this.renderInst.index ||
+              wsz.w_colums !== process.stdout.columns || 
+              wsz.w_rows !== process.stdout.rows){
+                return
+            }
+            const reject = ()=> status = false
+            if(this.customValidator){
+              try{
+                const r = this.customValidator(snapShot, reject)
+                if(r instanceof Promise) await r
+              }catch(err){
+                status = false
+                if(err instanceof Error){
+                  Notify.pushError(err)
+                }
+              }
+            }
+            if(status){
+              if(preserveCursorPosition) process.stdout.write(ansi.cursorSavePosition)
+              this.renderInst.renderPage(pageIndex)
+              if(preserveCursorPosition) process.stdout.write(ansi.cursorRestorePosition)
+            }
+        })
+    }
+    setValidator(fn: FnValidator<T> ){
+        if(typeof fn === 'function') this.customValidator = fn
+    }
+    pushRenderRequest(pageIndex: number, snapShot: T) {
+        this.event.emit('render', {
+            pageIndex:  pageIndex,
+            wsz: {
+                w_colums: process.stdout.columns,
+                w_rows: process.stdout.rows,
+                w_height: 0,
+                w_width: 0,
+                w_cellPxWidth: 0,
+                w_cellPxHeight: 0,
+                w_ratio: 0,
+                w_position_x: 0,
+                w_position_y: 0
+            }, snapShot
+        })
+    }
 }
