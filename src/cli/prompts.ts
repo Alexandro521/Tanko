@@ -220,15 +220,17 @@ const OptionsFactory = () => {
     }
 }
 type SelectMode = 'autocomplete' | 'select'
-const SectionPrompt = (title: string, choices: Choice[], hint = '', index: number, type: SelectMode = 'autocomplete'): PromptObject<'target'> => {
+const SectionPrompt = (title: string, choices: Choice[], hint = '', index: number, type: SelectMode = 'autocomplete', onMove?: (v:any)=>void, wsz?: {width:number}): PromptObject<'target'> => {
     clearScreen()
     return {
         type: type,
         name: 'target',
         hint,
+        wsz: wsz,
         initial: index,
         message: chalk.bgHex(PRIMARY_COLOR)(` ${title} `),
         choices,
+        onMove: onMove,
         clearFirst: true,
         onKeyPress,
         onRender,
@@ -285,8 +287,8 @@ export const searchPrompt = (): PromptObject<'query'> => {
 export const searchResultPrompt = (ch: Choice[], index: number) => {
     return SectionPrompt(main_sections.search.alt, ch, `mangas: ${ch.length}`, index)
 }
-export const popularSectionPrompt = (ch: Choice[], index: number) => {
-    return SectionPrompt(main_sections.popular.title, ch, `mangas: ${ch.length}`, index)
+export const popularSectionPrompt = (ch: Choice[], index: number, onMove?: (v:any)=>void, wsz?: {width:number}) => {
+    return SectionPrompt(main_sections.popular.title, ch, `mangas: ${ch.length}`, index, 'autocomplete', onMove, wsz)
 }
 export const lastedSectionPrompt = (ch: Choice[], index: number) => {
     return SectionPrompt(main_sections.recent.title, ch, `mangas: ${ch.length}`, index)
