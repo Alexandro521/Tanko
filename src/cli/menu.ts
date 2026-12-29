@@ -3,6 +3,7 @@ import prompts, {type Choice } from "@alex_521/prompts";
 import { terminalReader } from "./reader.ts";
 import type {
   Chapter,
+  ChapterPage,
   DownloadProps,
   HistoryObject2,
   MangaInfo,
@@ -10,7 +11,7 @@ import type {
   ServerName,
   Translations,
 } from "../types/types.ts";
-import { DownloadFormat, SignalsCodes} from "../types/enum.ts";
+import { DownloadFormat, SignalsCodes, UNITS} from "../types/enum.ts";
 import {
   addToUserListPrompt,
   createUserListPropmt,
@@ -32,7 +33,7 @@ import {
 import { ChapterSelect, type ChaperSelectOnSelectType } from "./components/chapterList.ts";
 import { Configuration } from "../functions/configuration.ts";
 import type { LanguageInterface, LanguageErrorMessages, LanguageLoadingStates, LanguageGenericsWords} from "../functions/lang.ts";
-import { timeSkipFormater, extractChapterSrcByLang } from "../utils.ts";
+import { timeSkipFormater, extractChapterSrcByLang, virtualWindow } from "../utils.ts";
 import { Notify, NotifyType } from "../functions/notify.ts";
 import ansi from 'ansi-escapes'
 import chalk from "chalk";
@@ -43,6 +44,8 @@ import { dowloadProgress } from "./indicators.ts";
 import  { type SqliteDB } from "../database/sqlite/sqlite.ts";
 import { TimeTracker } from "../trackers/local.ts";
 import supportsHyperlinks from "supports-hyperlinks";
+import { stdout } from "node:process";
+import { TerminalControl, PagesControl, RenderTraffic } from "../functions/reader.ts";
 
 let DB: SqliteDB; 
 const TIME_TRACKER = TimeTracker.getInstance()
@@ -311,6 +314,8 @@ async function sectionHistory(provider: MangaProvider) {
   }
 }
 async function sectionPopulars(server: MangaProvider) {
+  const pageController = new PagesControl()
+  const renderController = new RenderTraffic(pageController)
   try {
     LOADER.start(i18nLoadings.default_loading);
     const popularList = await server.getPopulars();
@@ -320,19 +325,67 @@ async function sectionPopulars(server: MangaProvider) {
       await prompts(voidPrompt(i18nErrors.no_results.msg));
       return;
     }
-
-    const choices = popularList.map((popular, index): Choice => {
+    const popularChoices = popularList.map( (popular, index): Choice => {0
       return {
         title: popular.title,
         description: popular.description,// popular.chapters?.[0].title ?? undefined,
         value: String(index),
       };
     });
-    
+    pageController.setPages(popularList.map((e, index): ChapterPage =>{
+      return {
+        page_index: index.toString(),
+        src: e.coverImage ? e.coverImage : 'https://i.imgur.com/j7e5qwY.jpeg'
+      }
+    }))
     let memoryChoicePosition = 0;
+    const providerCustomHeaders = CONF.conf_provider.provider.customHeaders
+
     while (true) {
+      const hasAvalibleRenderWidth = process.stdout.columns > 80
       const popularSelect = await prompts(
-        popularSectionPrompt(choices, memoryChoicePosition),
+        popularSectionPrompt(popularChoices, memoryChoicePosition, (choiceIndex: string)=>{
+          const index = parseInt(choiceIndex)
+          const value = popularList[index]
+          const hasAvalibleRenderWidth = process.stdout.columns > 80
+          if (value && hasAvalibleRenderWidth) {
+            const avalibleWidth = stdout.columns - 60
+            const wsz = virtualWindow({
+              columns: avalibleWidth,
+              rows: stdout.rows,
+              position: { x: 60, y: 0 },
+              cellPxHeigth: TerminalControl.wsz.w_cellPxHeight,
+              cellPxWidth: TerminalControl.wsz.w_cellPxWidth,
+            })
+            pageController.setIndex(index)
+            pageController.loadPage({
+              enableImgPreloading: true,
+              imgPreloadingStrategy: 'around',
+              maxImagePreloading: 3,
+              imageFit: 'cover',
+              maxImgWidth: avalibleWidth,
+              forceProtocol: 'default',
+              position: {x: 'center', 'y': 'center'},
+              wsz: wsz,
+              forceAscii: false,
+              scaleFactor: 0.8
+            }, providerCustomHeaders)
+            .then((status)=>{
+              if(status){
+                renderController.pushRenderRequest(index, {})
+              }
+            })
+            .catch((err)=>{
+              if(err instanceof Error){
+                Notify.pushError(err)
+              }
+            })
+          }
+        },
+        {
+          width: hasAvalibleRenderWidth ? 60 : process.stdout.columns
+        }
+      ),
       )
       if (!popularSelect.target) break;
       const targetIndex = parseInt(popularSelect.target)
@@ -342,13 +395,13 @@ async function sectionPopulars(server: MangaProvider) {
         const {chapterActions, chaptersList, chapterLanguage, chapterIndex} = res
         switch(chapterActions){
           case SignalsCodes.read_chapter: {
-              await terminalReader({
-               context: targetManga,
-               chapters: chaptersList,
-               startIndex: chapterIndex,
-               lang: chapterLanguage,
-              });
-              break
+            await terminalReader({
+              context: targetManga,
+              chapters: chaptersList,
+              startIndex: chapterIndex,
+              lang: chapterLanguage,
+            });
+            break
           }
           case SignalsCodes.download_chapter: {
               await downloadSection(
@@ -366,6 +419,9 @@ async function sectionPopulars(server: MangaProvider) {
     }
   } catch (e) {
     pushError(e)
+  }finally{
+    pageController.free()
+    stdout.write(ansi.clearViewport)
   }
 }
 async function sectionLastest(server: MangaProvider) {
