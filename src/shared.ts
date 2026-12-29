@@ -284,19 +284,19 @@ export class Storage<T> {
     protected temporal!: Alarm<number>
 
     readonly constrains = {
-        maxByteLength: UNITS.KB * 4,
-        maxLength: 2,
-        ttl: UNITS.SECOND_MILISECONDS * 2
+        maxByteLength: UNITS.MB * 512,
+        maxLength: 256,
+        ttl: UNITS.MINUTE_MILISECONDS * 30
     }
     readonly event!: EventEmitter<NetStorageEvent>
     constructor({ maxSize, TTL, maxLength }: StorageOptions){
         if(typeof maxSize === 'number')
-            this.constrains.maxByteLength = maxSize ? Math.max(maxSize, UNITS.KB * 4) : NO_LIMIT
+            this.constrains.maxByteLength = maxSize === 0 ? Math.max(maxSize, UNITS.KB * 4) : NO_LIMIT
         if(typeof maxLength === 'number')
-            this.constrains.maxLength = maxLength ? Math.max(maxLength, 2) : NO_LIMIT
+            this.constrains.maxLength = maxLength === 0 ? Math.max(maxLength, 2) : NO_LIMIT
         if(typeof TTL === 'number')
-            this.constrains.ttl = TTL ? Math.max(TTL, UNITS.SECOND_MILISECONDS * 2) : NO_LIMIT
-
+            this.constrains.ttl = TTL  === 0 ? Math.max(TTL, UNITS.SECOND_MILISECONDS * 2) : NO_LIMIT
+        
         this.keysRegister = new CyclicArray(this.constrains.maxLength)
         this.storage = new Map()
         this.event = new EventEmitter()
