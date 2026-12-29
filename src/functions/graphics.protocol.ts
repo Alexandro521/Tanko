@@ -13,6 +13,7 @@ import type {
    TermImgProtocolName
 } from "../types/types.ts";
 import ansi from "ansi-escapes";
+import { minmax } from "../utils.ts";
 
 export class TermImageGraphics {
    private constructor() { }
@@ -62,7 +63,7 @@ export class TermImageGraphics {
       }
       return { x: Math.floor(posX + w_position_x), y: Math.floor(posY + w_position_y) }
    }
-   static scaleImg(imgWidth: number, imgHeight: number, windowSize: WSZ, fit: ObjectFit, maxWidth: number): IMGSZ {
+   static scaleImg(imgWidth: number, imgHeight: number, windowSize: WSZ, fit: ObjectFit, maxWidth: number, scale: number): IMGSZ {
       //?https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/object-fit
 
       const imgRatio = imgWidth / imgHeight
@@ -76,8 +77,8 @@ export class TermImageGraphics {
             scaleFactor = Math.max(windowSize.w_width / imgWidth, windowSize.w_height / imgHeight)
          }
       }
+      scaleFactor *= minmax(scale, 0.1, 1);
       let [width, height] = [Math.floor(imgWidth * scaleFactor), Math.floor(imgHeight * scaleFactor)]
-      
       return {
          img_originalWidth: imgWidth,
          img_originalHeight: imgHeight,
@@ -90,7 +91,6 @@ export class TermImageGraphics {
    }
 
    static async make(
-      
       buffer: SharpInput, 
       { 
          wsz,
@@ -98,13 +98,14 @@ export class TermImageGraphics {
          forceAscii = false, 
          imageFit = 'contain',
          forceProtocol = 'default',
-         maxImgWidth
+         maxImgWidth,
+         scaleFactor,
       }: TankoTermImgInput): Promise<TankoTermImgOutput> {
       const sharp = (await import("sharp")).default
       let imgsrgb  = sharp(buffer, { failOn: 'error', sequentialRead: false }).toColorspace('srgb')
       const metadata = await imgsrgb.metadata()
       const $ = supportsTerminalGraphics.stdout
-      const scale: IMGSZ = this.scaleImg(metadata.width, metadata.height, wsz, imageFit, maxImgWidth)
+      const scale: IMGSZ = this.scaleImg(metadata.width, metadata.height, wsz, imageFit, maxImgWidth, scaleFactor)
       const imgPosition = this.calcPosition(position, scale, wsz)
       const input: TermImgProtocolInput = {
          wsz: wsz,
