@@ -277,7 +277,8 @@ export interface TankoTermImgInput{
     forceProtocol: TermImgProtocolName
     forceAscii?: boolean,
     imageFit?: ObjectFit,
-    maxImgWidth: number
+    maxImgWidth: number,
+    scaleFactor: number
 }
 
 export type BitMapArray = ArrayBufferLike 
@@ -294,7 +295,8 @@ export interface LoadImageProps extends TankoTermImgInput{
     forceReload?: boolean,
     maxImagePreloading: number
     enableImgPreloading: boolean
-    imgPreloadingStrategy: ImgPreloadingStrategy
+    imgPreloadingStrategy: ImgPreloadingStrategy,
+    scaleFactor: number
 }
 export interface HistoryObject2 {
     chapter_index: number,
