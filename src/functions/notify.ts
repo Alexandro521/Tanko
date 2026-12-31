@@ -20,6 +20,7 @@ export interface NotifyProps {
     title: string,
     message: string,
     lifetime?: number,
+    width?: number
 }
 
 
@@ -27,6 +28,7 @@ export interface NotifyProps {
 export class Notify extends EventEmitter{
     private static instance: Notify
     private stackSize = 64
+    private static  _width = 80
     private stackIndex = 0;
     private stack: NotifyProps[] = new Array(this.stackSize).fill(null)
     private popTimeout: NodeJS.Timeout | null = null
@@ -43,6 +45,9 @@ export class Notify extends EventEmitter{
         this.popTimeout = null
         this.pop()
         this.emit('pop')
+    }
+    static set width(n:number){
+        this._width =n
     }
     push(notify: NotifyProps): void{
         if(this.stackIndex < this.stackSize){
@@ -79,7 +84,7 @@ export class Notify extends EventEmitter{
         let color: Colors = 'gray'
         //min 80, max 120
         const length =  typeof props.message  === 'string' ? props.message.length : 0
-        const width =Math.min(120, Math.max(length , 80), process.stdout.columns -2)
+        const width = props.width ? props.width : Math.min(120, Math.max(length , 80), process.stdout.columns -2)
         switch(props.type){
             case NotifyType.error:
                 color = 'redBright'
@@ -153,14 +158,15 @@ export class Notify extends EventEmitter{
         }
         notify.push(props)
     }
-    static pushMessage(message: string, title = '', type:NotifyTypeUnion = 'message') {
+    static pushMessage(message: string, title = '', type:NotifyTypeUnion = 'message', width?: number) {
         const ntype = NotifyType[type]
         const notify = Notify.getInstace()
             const props: NotifyProps = {
                 type: ntype,
                 message,
                 title,
+                width
             }
-            notify.push(props)
-        }
+        notify.push(props)
+    }
 }
