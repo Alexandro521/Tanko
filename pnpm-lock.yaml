@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@alex_521/prompts':
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.5.0
+        version: 0.5.0
       ansi-escapes:
         specifier: 7.3.0
         version: 7.3.0
@@ -90,8 +90,8 @@ importers:
 
 packages:
 
-  '@alex_521/prompts@0.4.0':
-    resolution: {integrity: sha512-9TfHN6DwfO02pVSzMvZGH2vyV6OZhBtEaHe2qKMxGj0fBpTDfyJ/JJsdRPEzALZ/8/n28LD/CSR1mFbMcxBqgQ==}
+  '@alex_521/prompts@0.5.0':
+    resolution: {integrity: sha512-/zNoWwbN/HeqUcwnhIn47rjCqaCTSjuPMhJzC8aQSntzv22xi58ueN53r7UfBGuSVZUX1JRRwndbIswImZpGNA==}
     engines: {node: '>= 14'}
 
   '@ardatan/relay-compiler@13.0.2':
@@ -2140,7 +2140,7 @@ packages:
 
 snapshots:
 
-  '@alex_521/prompts@0.4.0':
+  '@alex_521/prompts@0.5.0':
     dependencies:
       kleur: 4.1.5
       sisteransi: 1.0.5

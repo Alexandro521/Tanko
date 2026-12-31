@@ -1,7 +1,7 @@
 allowBuilds:
   sharp: set this to true or false
 minimumReleaseAgeExclude:
-  - '@alex_521/prompts@0.2.0 || 0.2.2 || 0.4.0'
+  - '@alex_521/prompts@0.2.0 || 0.2.2 || 0.4.0 || 0.5.0'
   - '@img/sharp-darwin-arm64@0.35.1'
   - '@img/sharp-darwin-x64@0.35.1'
   - '@img/sharp-freebsd-wasm32@0.35.1'
