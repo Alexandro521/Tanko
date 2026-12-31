@@ -17,14 +17,11 @@ import {
   createUserListPropmt,
   downloadFormatOptions,
   historyOptionsPropmts,
-  historySectionPrompt,
-  lastedSectionPrompt,
   listRecordSelectOptions,
   mainPrompt,
   popularMangaSelectOptions,
-  popularSectionPrompt,
   searchPrompt,
-  searchResultPrompt,
+  SectionPrompt,
   UserlistConfigPrompt,
   UserListEntriesPrompt,
   UserListPropmt,
@@ -142,7 +139,13 @@ async function sectionSearch(server: MangaProvider) {
 
       while (true) {
         const targetIndex = await prompts(
-          searchResultPrompt(choices, memoizedLastChoice),
+          SectionPrompt({
+            title: i18nLanguage.main_sections.search.alt,
+            choices: choices,
+            hint: `mangas: ${choices.length}`,
+            choiceIndex: memoizedLastChoice,
+            type: 'autocomplete'
+          })
         );
         if (!targetIndex?.target) {
           break;
@@ -234,15 +237,22 @@ async function sectionHistory(provider: MangaProvider) {
         
         historyList = groupHistory;
       }
-      const historySelect = await prompts(
-        historySectionPrompt(historyList.slice(0, Math.min(historyList.length,settings.history_maxSize))
+      const choices = historyList.slice(0, Math.min(historyList.length, settings.history_maxSize))
         .map(
           (e, i): Choice => ({
             title: historyGroupByManga ? e.manga_title : e.chapter_title,
             description: `${historyGroupByManga ? e.chapter_title : e.manga_title} ⏺ ${e.manga_provider} ⏺ ${timeSkipFormater(e.time_diff)}`,
             value: String(i)
           })
-        ), memoryChoicePosition)
+        )
+      const historySelect = await prompts(
+        SectionPrompt({
+          title: i18nLanguage.main_sections.history.title,
+          hint: `mangas: ${choices.length}`,
+          choiceIndex: memoryChoicePosition,
+          choices,
+          type: 'autocomplete'
+        })
       );
       if (!historySelect.target) break
       const targetIndex = parseInt(historySelect.target)
@@ -340,12 +350,15 @@ async function sectionPopulars(server: MangaProvider) {
     const coverRendererFn = coverRenderer.getRenderDebounce(300)
     let memoryChoicePosition = 0;
     while (true) {
-      const sectionPrompt = popularSectionPrompt(
-        popularChoices,
-        memoryChoicePosition,
-        coverRendererFn,
-        {width: wsc.leftside}
-      )
+      const sectionPrompt = SectionPrompt({
+        title: i18nLanguage.main_sections.popular.title,
+        choices: popularChoices,
+        hint: `mangas: ${popularChoices.length}`,
+        choiceIndex: memoryChoicePosition,
+        type: 'autocomplete',
+        onMove: coverRendererFn,
+        wsz: {width: wsc.leftside}
+      })
       const mangaSelect = await prompts(sectionPrompt)
       if (!mangaSelect.target) break;
       const targetIndex = parseInt(mangaSelect.target)
@@ -403,7 +416,12 @@ async function sectionLastest(server: MangaProvider) {
     let memoryChoicePositionLastMangas = 0;
     while (true) {
       const mangaIndex = await prompts(
-        lastedSectionPrompt(choices, memoryChoicePositionLastMangas),
+        SectionPrompt({
+          title: i18nLanguage.main_sections.recent.title, 
+          choices, hint: `mangas: ${choices.length}`, 
+          choiceIndex: memoryChoicePositionLastMangas,
+          type: 'autocomplete'
+        })
       )
       if (!mangaIndex.target) {
         break;

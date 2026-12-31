@@ -64,7 +64,7 @@ export async function askChapterLang(chapter: Chapter) {
                 value: key
             }
         })
-        const sectionPrompt = SectionPrompt(configuration.select_lang_title, choices, '', 0, 'select')
+        const sectionPrompt = SectionPrompt({title: configuration.select_lang_title, choices})
         const targetLang = await prompts(sectionPrompt);
         if (!targetLang?.target) return null;
         lang = targetLang.target;
@@ -220,20 +220,30 @@ const OptionsFactory = () => {
     }
 }
 type SelectMode = 'autocomplete' | 'select'
-const SectionPrompt = (title: string, choices: Choice[], hint = '', index: number, type: SelectMode = 'autocomplete', onMove?: (v:any)=>void, wsz?: {width:number}): PromptObject<'target'> => {
+interface SectionPromptProps  {
+    title: string
+    hint?: string
+    choices: Choice[]
+    choiceIndex?: number,
+    type?: SelectMode,
+    onMove?: (v:any)=>void
+    wsz?: {width: number}
+}
+//title: string, choices: Choice[], hint = '', index: number, type: SelectMode = 'autocomplete', onMove?: (v:any)=>void, wsz?: {width:number}
+export const SectionPrompt = (props: SectionPromptProps): PromptObject<'target'> => {
     clearScreen()
     return {
-        type: type,
+        type: props.type || 'select',
         name: 'target',
-        hint,
-        wsz: wsz,
-        initial: index,
-        message: chalk.bgHex(PRIMARY_COLOR)(` ${title} `),
-        choices,
-        onMove: onMove,
-        clearFirst: true,
+        hint: props.hint,
+        wsz: props.wsz,
+        initial: props.choiceIndex || 0,
+        message: chalk.bgHex(PRIMARY_COLOR)(` ${props.title} `),
+        choices: props.choices,
+        onMove: props.onMove,
         onKeyPress,
         onRender,
+        clearFirst: true,
         async suggest(input: string, choices) {
             const filter: { index: number, factor: number }[] = []
             choices.forEach((choice, index) => {
@@ -245,7 +255,6 @@ const SectionPrompt = (title: string, choices: Choice[], hint = '', index: numbe
                             factor: hasProbability,
                             index: index
                         })
-
                     }
                 }
                 else {
@@ -257,8 +266,8 @@ const SectionPrompt = (title: string, choices: Choice[], hint = '', index: numbe
             })
             return filter.sort((a, b) => b.factor - a.factor).map((e) => choices[e.index])
         },
-      onClose: () => {
-      }
+        onClose: () => {
+        }
     }
 }
 // [Principal Sections]
@@ -273,7 +282,7 @@ export const mainPrompt = (): PromptObject<'target'> => {
         { title: main_sections.config.title, value: SignalsCodes.configuration_section },
         { title: main_sections.exit.title, value: SignalsCodes.exit },
     ]
-    return SectionPrompt(main_sections.main.title, choices, '', 0, 'select')
+    return SectionPrompt({title: main_sections.main.title, choices})
 }
 
 export const searchPrompt = (): PromptObject<'query'> => {
@@ -284,18 +293,7 @@ export const searchPrompt = (): PromptObject<'query'> => {
         message: chalk.bgHex(PRIMARY_COLOR)(` ${main_sections.search.title} `),
     }
 }
-export const searchResultPrompt = (ch: Choice[], index: number) => {
-    return SectionPrompt(main_sections.search.alt, ch, `mangas: ${ch.length}`, index)
-}
-export const popularSectionPrompt = (ch: Choice[], index: number, onMove?: (v:any)=>void, wsz?: {width:number}) => {
-    return SectionPrompt(main_sections.popular.title, ch, `mangas: ${ch.length}`, index, 'autocomplete', onMove, wsz)
-}
-export const lastedSectionPrompt = (ch: Choice[], index: number) => {
-    return SectionPrompt(main_sections.recent.title, ch, `mangas: ${ch.length}`, index)
-}
-export const historySectionPrompt = (ch: Choice[], index: number) => {
-    return SectionPrompt(main_sections.history.title, ch, `mangas: ${ch.length}`, index)
-}
+
 export const configurationPrompt = () => {
     const $ = OptionsFactory()
     const choices = [
@@ -306,10 +304,7 @@ export const configurationPrompt = () => {
         $.cfg_accouts,
         $.exit
     ]
-    return SectionPrompt(main_sections.config.title, choices, '', 0, 'select')
-}
-export const serverPrompt = (hint: string, ch: Choice[]) => {
-    return SectionPrompt(configuration.server_title, ch, `current: ${hint}`, 0, 'select')
+    return SectionPrompt({title: main_sections.config.title, choices})
 }
 export const languagePrompt = (hint: string = 'es', index: number) => {
     const avalibleLanguages = Object.keys(LANGUAGE_REGISTER)
@@ -326,64 +321,86 @@ export const languagePrompt = (hint: string = 'es', index: number) => {
             }
         }
     })
-    return SectionPrompt(configuration.options["lang_ui"], langChoice, `current: ${hint}`, index, 'select')
+    return SectionPrompt({ 
+        title: configuration.options["lang_ui"],
+        choices: langChoice, 
+        hint: `current: ${hint}`, 
+        choiceIndex: index
+    })
 }
 export const basicChapterOptions = () => {
     const $ = OptionsFactory()
-    return SectionPrompt(configuration.options_title, [
-        $.read,
-        $.download,
-        $.list_add,
-        //ChapterAccessOptions.suscribe,
-        $.exit,
-    ], '', 0, 'select')
+    return SectionPrompt({
+        title: configuration.options_title,
+        choices: [
+            $.read,
+            $.download,
+            $.list_add,
+            //ChapterAccessOptions.suscribe,
+            $.exit,
+        ]
+    })
 }
 export const historyOptionsPropmts = (title: string) => {
     const $ = OptionsFactory()
-    return SectionPrompt(configuration.options_title, [
-        $.resume_read,
-        $.getChapters,
-        $.list_add,
-        $.download,
-        $.cfg_history_delete,
-        //ChapterAccessOptions.suscribe,
-        $.exit,
-    ], title, 0, 'select')
+    return SectionPrompt({
+        title: configuration.options_title,
+        hint: title,
+        choices: [
+            $.resume_read,
+            $.getChapters,
+            $.list_add,
+            $.download,
+            $.cfg_history_delete,
+            //ChapterAccessOptions.suscribe,
+            $.exit,
+        ],
+    })
 }
 export const popularMangaSelectOptions = (title: string) => {
     const $ = OptionsFactory()
-    return SectionPrompt(configuration.options_title, [
-        $.read,
-    //    $.getChapters,
-        $.list_add,
-        $.download,
-        $.exit,
-
-    ], title, 0, 'select')
+    return SectionPrompt({
+        title: configuration.options_title,
+        hint: title,
+        choices: [
+            $.read,
+            //    $.getChapters,
+            $.list_add,
+            $.download,
+            $.exit,
+        ],
+    })
 }
 export const listRecordSelectOptions = (title: string) => {
     const $ = OptionsFactory()
-    return SectionPrompt(configuration.options_title, [
-        $.resume_read,
-        $.getChapters,
-        $.list_add,
-        $.list_remove,
-        $.exit,
-    ], title, 0, 'select')
+    return SectionPrompt({
+        title: configuration.options_title,
+        hint: title,
+        choices: [
+            $.resume_read,
+            $.getChapters,
+            $.list_add,
+            $.list_remove,
+            $.exit,
+        ]
+    })
 }
 export const terminalReaderChapterOptions = () => {
     let $ = OptionsFactory()
-    return SectionPrompt('Opciones', [
-        $.prevoius_chapter,
-        $.next_chapter,
-        $.download,
-        $.getChapters,
-        $.list_add,
-        $.exit,
-    ], '', 0, 'select')
+    return SectionPrompt({
+        title: 'Options', //TODO: i18n
+        choices: [
+            $.prevoius_chapter,
+            $.next_chapter,
+            $.download,
+            $.getChapters,
+            $.list_add,
+            $.exit,
+        ]
+    })
 }
 export const chapterListPrompt = (title: string, startIndex: number, choices: Choice[], customText = '') => {
-    return SectionPrompt(title, choices, `${generics_words.chapters}: ${choices.length} ${customText}`, startIndex, 'autocomplete')
+    return SectionPrompt({title, choices, hint: `${generics_words.chapters}: ${choices.length} ${customText}`, choiceIndex: startIndex, type: 'autocomplete'})
 }
 export const downloadFormatOptions = () => {
     const avalibleDownloadFormats = Object.entries(DownloadFormat)
@@ -393,14 +410,18 @@ export const downloadFormatOptions = () => {
             value: format
         }
     })
-    return SectionPrompt('Select Format', choices, '', 0, 'autocomplete')
+    return SectionPrompt({
+        title: 'Select Format', //TODO: i18n
+        type: 'autocomplete',
+        choices, 
+    })
 }
 export const accoutPrompt = () => {
     const accouts = instance.conf_session.getLoginData()
     const $ = OptionsFactory()
     const choices = Object.entries(accouts).map(([name, data]): Choice => {
         const userInfo = data.data?.Viewer ?? { name: 'error', id: -1 }
-        const description = data.isAuth && data.data ? chalk.dim(chalk.blueBright(userInfo.name)) : 'not logged'
+        const description = data.isAuth && data.data ? chalk.dim(chalk.blueBright(userInfo.name)) : 'not logged' //TODO: i18n
         return {
             title: name,
             description,
@@ -408,7 +429,10 @@ export const accoutPrompt = () => {
         }
     })
     choices.push($.exit)
-    return SectionPrompt(configuration.options.accouts, choices, '', 0, 'select')
+    return SectionPrompt({
+        title: configuration.options.accouts,
+        choices
+    })
 }
 export const accoutOptionsPrompt = (trackerName: TrackerNames, userName: string) => {
     const $ = OptionsFactory()
@@ -417,7 +441,11 @@ export const accoutOptionsPrompt = (trackerName: TrackerNames, userName: string)
         $.accout_logout,
         $.exit
     ]
-    return SectionPrompt(trackerName, choices, userName, 0, 'select')
+    return SectionPrompt({
+        title: trackerName, 
+        choices, 
+        hint: userName
+    })
 }
 export const readerConfigurationPrompt = () => {
     const { img_protocols, page_fit, page_preloading_strategy, reader } = configuration
@@ -586,7 +614,10 @@ export const readerConfigurationPrompt = () => {
             value: SignalsCodes.exit
         }
     ]
-    return SectionPrompt(configuration.options.reader, choices, '', 0, 'select')
+    return SectionPrompt({
+        title: configuration.options.reader, 
+        choices
+    })
 }
 export interface ConfigurationSettingPrompt {
     target: keyof Settings
@@ -608,7 +639,7 @@ export const UserListPropmt = () => {
         choices[0] = choices[choices.length-1]
         choices[choices.length-1] = temp
     }
-    return SectionPrompt(main_sections.my_list.title, choices, '', 0, 'select')
+    return SectionPrompt({title: main_sections.my_list.title, choices})
 }
 
 export const UserListEntriesPrompt = (ulist: UserlistsTable) => {
@@ -627,7 +658,9 @@ export const UserListEntriesPrompt = (ulist: UserlistsTable) => {
         choices[0] = choices[choices.length-1]
         choices[choices.length-1] = temp
     }
-    return SectionPrompt(`${main_sections.my_list.title} > ${ulist.name}`, choices, '', 0, 'select')
+    return SectionPrompt({
+        title: `${main_sections.my_list.title} > ${ulist.name}`,
+        choices})
 }
 export const addToUserListPrompt = async (mangainfo: MangaInfo) => {
     while(true){
@@ -793,7 +826,7 @@ export const historyConfigurationPrompt = () => {
             value: SignalsCodes.exit
         }
     ]
-    return SectionPrompt(main_sections.history.title, choices, '', 0, 'select')
+    return SectionPrompt({title: main_sections.history.title, choices})
 }
 
 export const UserlistConfigPrompt = async (ulist: UserlistsTable) => {
@@ -825,7 +858,12 @@ export const UserlistConfigPrompt = async (ulist: UserlistsTable) => {
     ]
   let loop = true
   while (loop) {
-    const options = await prompts(SectionPrompt(`${main_sections.my_list.title} > ${ulist.name} > ${generics_words.settings}`, choices, 'Options', 0, 'select'))
+    const options = await prompts( 
+        SectionPrompt({
+            title: `${main_sections.my_list.title} > ${ulist.name} > ${generics_words.settings}`, 
+            choices, 
+            hint: 'Options'
+        }))
     if (!options.target) {
       break;
     }
@@ -879,19 +917,17 @@ export async function providerListManagment() {
   });
     providersChoices.push($.exit);
     const providerSelect = await prompts(
-      SectionPrompt(generics_words.managment, providersChoices, "", 0, "select"),
+      SectionPrompt({title: generics_words.managment, choices: providersChoices}),
     );
     if (!providerSelect.target || providerSelect.target === SignalsCodes.exit) break;
     const targetProvider = <Provider>providerSelect.target;
     while (true) {
       const action = await prompts(
-        SectionPrompt(
-          sectionTitle(targetProvider.name),
-          [$.provider_update, $.provider_uninstall, $.exit],
-          targetProvider.version,
-          0,
-          "select",
-        ),
+        SectionPrompt({
+            title: sectionTitle(targetProvider.name),
+            choices: [$.provider_update, $.provider_uninstall, $.exit],
+            hint: targetProvider.version,
+        })
       );
       try {
         if (!action.target || action.target === $.exit) break;
@@ -945,7 +981,7 @@ export async function providerRepositoryPrompt() {
               : `${generics_words.author}: ${e.author.name}\tgithub: ${githubBase + e.author.github}`)
         }
       })
-      const prompt = await prompts(SectionPrompt(regist.name, choices,regist.version, 0, 'select'))
+      const prompt = await prompts(SectionPrompt({title: regist.name, choices, hint: regist.version}))
       if( prompt.target ){
         const data = <Provider> prompt.target
           if (!loader.isSpinning)

@@ -8,10 +8,10 @@ import {
   historyConfigurationPrompt,
   languagePrompt,
   readerConfigurationPrompt,
-  serverPrompt,
   providerRepositoryPrompt,
   type ConfigurationSettingPrompt,
   providerListManagment,
+  SectionPrompt,
 } from "./prompts.js";
 import { ConfigurationOptions, SignalsCodes } from "../types/enum.ts";
 import type {Settings, TrackerProps } from "../types/types.ts";
@@ -89,7 +89,11 @@ async function providerConfigurationTui() {
         value: e,
       })
     })
-    const providerChoice = await prompts(serverPrompt(configInstance.conf_provider.settings?.name || 'none', serverChoices) );
+    const providerChoice = await prompts(SectionPrompt({
+      title: localizedConfig.server_title, 
+      choices: serverChoices, 
+      hint: `current: ${configInstance.conf_provider.settings?.name || 'none'}`}
+    ))
     if (!providerChoice.target || providerChoice.target === SignalsCodes.exit ) break;
     else if(providerChoice.target === SignalsCodes.get_providers_option){
       await providerRepositoryPrompt()
