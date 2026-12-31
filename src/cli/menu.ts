@@ -14,7 +14,6 @@ import type {
 import { DownloadFormat, SignalsCodes, UNITS} from "../types/enum.ts";
 import {
   addToUserListPrompt,
-  clearScreen,
   createUserListPropmt,
   downloadFormatOptions,
   historyOptionsPropmts,
