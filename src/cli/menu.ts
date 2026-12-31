@@ -14,6 +14,7 @@ import type {
 import { DownloadFormat, SignalsCodes, UNITS} from "../types/enum.ts";
 import {
   addToUserListPrompt,
+  clearScreen,
   createUserListPropmt,
   downloadFormatOptions,
   historyOptionsPropmts,
@@ -26,6 +27,7 @@ import {
   UserListEntriesPrompt,
   UserListPropmt,
   voidPrompt,
+  type SectionPromptProps,
 } from "./prompts.ts";
 import { ChapterSelect, type ChaperSelectOnSelectType } from "./components/chapterList.ts";
 import { Configuration } from "../functions/configuration.ts";
@@ -34,7 +36,7 @@ import { timeSkipFormater, extractChapterSrcByLang, virtualWindow, debounce } fr
 import { Notify, NotifyType } from "../functions/notify.ts";
 import ansi from 'ansi-escapes'
 import chalk from "chalk";
-import { GLOBAL_STORAGE } from "../const.ts";
+import { GLOBAL_STORAGE, WELCOME_MESSAGE } from "../const.ts";
 import type { ListRecord, ReadHistoryObject, UserlistsTable } from "../types/database.ts";
 import { UserLists } from "../functions/userlists.ts";
 import { dowloadProgress } from "./indicators.ts";
@@ -301,7 +303,7 @@ async function sectionHistory(provider: MangaProvider) {
             chapters: chapterList,
             startIndex: mangaTarget.chapter_index,
             lang: mangaTarget.lang_iso,
-         });
+        });
           break;
         }
         case SignalsCodes.get_chapters_list:
@@ -336,7 +338,10 @@ async function sectionPopulars(server: MangaProvider) {
     const popularChoices = popularList.map( (popular, index): Choice => {0
       return {
         title: popular.title,
-        description: popular.description,
+        description: popular.description?.slice(0, Math.min(
+          popular.description.length,
+          150
+        )),
         value: String(index),
       };
     });
@@ -349,6 +354,9 @@ async function sectionPopulars(server: MangaProvider) {
     const wsc = coverRenderer.getRenderDimension()
     const coverRendererFn = coverRenderer.getRenderDebounce(300)
     let memoryChoicePosition = 0;
+    let g = debounce<SectionPromptProps>(() => {
+      coverRenderer.fireRender({invalidateCache: true})
+    }, 200)
     while (true) {
       const sectionPrompt = SectionPrompt({
         title: i18nLanguage.main_sections.popular.title,
@@ -357,6 +365,12 @@ async function sectionPopulars(server: MangaProvider) {
         choiceIndex: memoryChoicePosition,
         type: 'autocomplete',
         onMove: coverRendererFn,
+        onWINCH(){
+          const wsc = coverRenderer.getRenderDimension()
+          this.wsz!.width = wsc.leftside
+          Notify.pushMessage(wsc.rightside.toString(),'', 'message', this.wsz!.width -1 || 0)
+          g()
+        },
         wsz: {width: wsc.leftside}
       })
       const mangaSelect = await prompts(sectionPrompt)
