@@ -10,7 +10,7 @@ import ansi from 'ansi-escapes'
 import prompts from "@alex_521/prompts";
 import supportsTerminalGraphics from "supports-terminal-graphics";
 import { LANGUAGE_REGISTER, type LangIso } from "../functions/lang.ts";
-import { fuzzyMatch } from "../utils.ts";
+import { debounce, fuzzyMatch } from "../utils.ts";
 import { UserLists } from "../functions/userlists.ts";
 import sanitize from "sanitize-filename";
 import type { UserlistsTable } from "../types/database.js";
@@ -37,14 +37,15 @@ instance.on('updatelanguage', async (langInterface) => {
 })
 
 export const clearScreen = () => {
-    process.stdout.write(ansi.cursorTo(0,0) + '\x1b[0J')
+    process.stdout.write(ansi.cursorTo(0,0) + ansi.clearViewport)
     process.stdout.write(WELCOME_MESSAGE);
-};
-function onRender() {
+}
+const onRender = debounce(()=> {
+    if(loader.isSpinning) loader.stop()
     process.stdout.write('\x1B[0J' + ansi.cursorSavePosition)
     notify.render()
     process.stdout.write(ansi.cursorRestorePosition)
-}
+}, 150)
 function onKeyPress(this: any, key: Key): void {
     if (key.ctrl && key.name === 'q') {
         notify.pop()
@@ -220,18 +221,20 @@ const OptionsFactory = () => {
     }
 }
 type SelectMode = 'autocomplete' | 'select'
-interface SectionPromptProps  {
+export interface SectionPromptProps  {
     title: string
     hint?: string
     choices: Choice[]
     choiceIndex?: number,
     type?: SelectMode,
-    onMove?: (v:any)=>void
+    onMove?: (v:any)=>void,
+    onWINCH?: ()=>void,
+    onPrender?: ()=>void
     wsz?: {width: number}
 }
-//title: string, choices: Choice[], hint = '', index: number, type: SelectMode = 'autocomplete', onMove?: (v:any)=>void, wsz?: {width:number}
+
 export const SectionPrompt = (props: SectionPromptProps): PromptObject<'target'> => {
-    clearScreen()
+    //clearScreen()
     return {
         type: props.type || 'select',
         name: 'target',
@@ -241,6 +244,12 @@ export const SectionPrompt = (props: SectionPromptProps): PromptObject<'target'>
         message: chalk.bgHex(PRIMARY_COLOR)(` ${props.title} `),
         choices: props.choices,
         onMove: props.onMove,
+        onPrender(){
+            process.stdout.write(ansi.clearViewport + WELCOME_MESSAGE);
+            if(props.onPrender)
+                props.onPrender()
+        },
+        onWINCH: props.onWINCH,
         onKeyPress,
         onRender,
         clearFirst: true,
