@@ -428,14 +428,16 @@ type FnValidator<T extends Object> = (flags: T, reject: ()=>void)=>void | Promis
 export class RenderTraffic<T extends Object>{
     event!: EventEmitter<RenderEventMap<T>>
     renderInst!: PagesControl
+    lock!: boolean
     customValidator!: FnValidator<T> | undefined
     constructor(renderInstance: PagesControl, validator?: FnValidator<T> | undefined , preserveCursorPosition: boolean = true){
+        this.lock = false
         this.event = new EventEmitter()
         this.renderInst = renderInstance
         if(validator && typeof validator === 'function') this.customValidator = validator
         this.event.on('render', async ({pageIndex, wsz, snapShot})=>{
-            let status = true
-            if(pageIndex !== this.renderInst.index ||
+          let status = true
+            if(this.lock || pageIndex !== this.renderInst.index ||
               wsz.w_colums !== process.stdout.columns || 
               wsz.w_rows !== process.stdout.rows){
                 return
@@ -458,6 +460,9 @@ export class RenderTraffic<T extends Object>{
               if(preserveCursorPosition) process.stdout.write(ansi.cursorRestorePosition)
             }
         })
+    }
+    setLock(state: boolean){
+      this.lock = state
     }
     setValidator(fn: FnValidator<T> ){
         if(typeof fn === 'function') this.customValidator = fn
@@ -488,19 +493,20 @@ interface CoverRenderImgDimension {
 
 export class CoverRenderer {
   private pageController!: PagesControl
-  private renderCtl!: RenderTraffic<{}>
+  private renderCtl!: RenderTraffic<{sectionWidth: number}>
   private header!: Headers
   private renderDimension!: CoverRenderImgDimension
-  private wszchListener!: ()=>void
   constructor(providerCustomHeaders?: Headers) {
     this.pageController = new PagesControl()
     this.renderCtl = new RenderTraffic(this.pageController)
     this.header = providerCustomHeaders ? providerCustomHeaders : new Headers()
     this.renderDimension = {leftside: 0, rightside: 0, scaleFactor: 1}
-    this.wszchListener = ()=>{
-      this.getRenderDimension()
-    }
-    process.on('SIGWINCH', this.wszchListener)
+    this.renderCtl.setValidator((f, rej)=>{
+      if(this.renderDimension.rightside === 0 || f.sectionWidth !== this.renderDimension.rightside) {
+        rej()
+        return;
+      }
+    })
   }
   setCustomHeaders(header:Headers){
     this.header = header
@@ -517,6 +523,7 @@ export class CoverRenderer {
   }
   free(){
     this.pageController.free()
+    this.renderCtl.setLock(true)
   }
   getRenderDimension(leftSideProportion: number = 70){
     const c = process.stdout.columns
@@ -532,43 +539,49 @@ export class CoverRenderer {
       wsc.rightside = c - left
     }
     if(r > 30){
-      wsc.scaleFactor = 1 - (getPercent(r, 80)/125)
+      wsc.scaleFactor = 1 - (getPercent(r, 80)/175)
     }
     this.renderDimension = wsc
     return wsc
+  }
+  fireRender(opts: { pageIndex?: number, forceReload?: boolean, invalidateCache?: boolean }) {
+    if(this.renderDimension.rightside === 0) return
+    const renderIndex = opts.pageIndex ? opts.pageIndex : this.pageController.index
+    const wsz = virtualWindow({
+      rows: process.stdout.rows,
+      columns: this.renderDimension.rightside,
+      cellPxWidth: TerminalControl.wsz.w_cellPxWidth,
+      cellPxHeigth: TerminalControl.wsz.w_cellPxHeight,
+      position: { x: process.stdout.columns - this.renderDimension.rightside, y: 0 },
+    })
+    this.pageController.loadPage({
+      forceReload: opts.forceReload,
+      invalidateCache: opts.invalidateCache,
+      wsz: wsz,
+      imageFit: 'contain',
+      forceAscii: false,
+      maxImagePreloading: 3,
+      forceProtocol: 'default',
+      enableImgPreloading: true,
+      imgPreloadingStrategy: 'around',
+      position: { x: 'center', 'y': 'center' },
+      maxImgWidth: this.renderDimension.rightside,
+      scaleFactor: this.renderDimension.scaleFactor,
+    }, this.header).then(status => {
+      if (status)
+        this.renderCtl.pushRenderRequest(renderIndex, {sectionWidth: this.renderDimension.rightside})
+    })
+    .catch(err => {
+        if (err instanceof Error)
+          Notify.pushError(err)
+    })
   }
   getRederer() {
     return (choiceIndex: string) => {
       if (this.renderDimension.rightside < 1) return
       const pageIndex = parseInt(choiceIndex)
       this.pageController.setIndex(pageIndex)
-      const wsz = virtualWindow({
-        rows: process.stdout.rows,
-        columns: this.renderDimension.rightside,
-        cellPxWidth: TerminalControl.wsz.w_cellPxWidth,
-        cellPxHeigth: TerminalControl.wsz.w_cellPxHeight,
-        position: { x: process.stdout.columns - this.renderDimension.rightside, y: 0 },
-      })
-      this.pageController.loadPage({
-        wsz: wsz,
-        imageFit: 'cover',
-        forceAscii: false,
-        maxImagePreloading: 3,
-        forceProtocol: 'default',
-        enableImgPreloading: true,
-        imgPreloadingStrategy: 'around',
-        position: { x: 'center', 'y': 'center' },
-        maxImgWidth: this.renderDimension.rightside,
-        scaleFactor: this.renderDimension.scaleFactor,
-      }, this.header)
-      .then( status => {
-        if (status) 
-          this.renderCtl.pushRenderRequest(pageIndex, {})
-      })
-      .catch( err => {
-          if (err instanceof Error) 
-            Notify.pushError(err)  
-      })
+      this.fireRender({pageIndex})
     }
   }
 }
