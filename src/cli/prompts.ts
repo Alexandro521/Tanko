@@ -233,11 +233,12 @@ export interface SectionPromptProps  {
     wsz?: {width: number}
 }
 
-export const SectionPrompt = (props: SectionPromptProps): PromptObject<'target'> => {
+export const SectionPrompt = <T extends 'target' | 'value'>(props: SectionPromptProps, name?: T): PromptObject<T> => {
     //clearScreen()
     return {
         type: props.type || 'select',
-        name: 'target',
+        //@ts-ignore
+        name: name || 'target',
         hint: props.hint,
         wsz: props.wsz,
         initial: props.choiceIndex || 0,
@@ -313,7 +314,7 @@ export const configurationPrompt = () => {
         $.cfg_accouts,
         $.exit
     ]
-    return SectionPrompt({title: main_sections.config.title, choices})
+    return SectionPrompt({title: main_sections.config.title, choices}, 'target')
 }
 export const languagePrompt = (hint: string = 'es', index: number) => {
     const avalibleLanguages = Object.keys(LANGUAGE_REGISTER)
@@ -459,20 +460,17 @@ export const accoutOptionsPrompt = (trackerName: TrackerNames, userName: string)
 export const readerConfigurationPrompt = () => {
     const { img_protocols, page_fit, page_preloading_strategy, reader } = configuration
     const graphicsSupport = supportsTerminalGraphics.stdout
-
-
     const avalibleProtocols = Object.keys(graphicsSupport).filter((k) => {
         const key = k as keyof typeof graphicsSupport
         return graphicsSupport[key] === true
+    }).map((e): Choice => {
+        const key = e as keyof typeof img_protocols
+        return {
+            title: img_protocols[key].name,
+            description: img_protocols[key].description,
+            value: e,
+        }
     })
-        .map((e): Choice => {
-            const key = e as keyof typeof img_protocols
-            return {
-                title: img_protocols[key].name,
-                description: img_protocols[key].description,
-                value: e,
-            }
-        })
     avalibleProtocols.push({
         title: img_protocols.ascii.name,
         value: 'ascii',
@@ -484,12 +482,10 @@ export const readerConfigurationPrompt = () => {
         })
 
     type PromptObj = PromptObject<'value'>
-    const prompt_graphicProtocol: PromptObj = {
-        type: 'select',
-        name: 'value',
-        message: reader.graphic_protocol,
+    const prompt_graphicProtocol = SectionPrompt({
+        title: reader.graphic_protocol,
         choices: avalibleProtocols
-    }
+    }, 'value')
     const prompt_forceAscii: PromptObj = {
         type: 'toggle',
         name: 'value',
@@ -505,10 +501,8 @@ export const readerConfigurationPrompt = () => {
         name: 'value',
         message: reader.page_preloading
     }
-    const prompt_imgPreloadingPolicy: PromptObj = {
-        type: 'select',
-        name: 'value',
-        message: reader.page_preloading_strategy,
+    const prompt_imgPreloadingPolicy = SectionPrompt({
+        title: reader.page_preloading_strategy,
         choices: [
             {
                 title: page_preloading_strategy.around.title,
@@ -526,7 +520,7 @@ export const readerConfigurationPrompt = () => {
                 value: 'forward'
             }
         ]
-    }
+    }, 'value')
     const prompt_imgFit: PromptObj = {
         type: 'select',
         name: 'value',
@@ -562,7 +556,7 @@ export const readerConfigurationPrompt = () => {
     const currentSettings = instance.settings
     const choices: Choice[] = [
         {
-            title: prompt_graphicProtocol.message as string,
+            title: reader.graphic_protocol as string,
             description: currentSettings.reader_forceImgProtocol,
             value: {
                 target: setting.reader_forceImgProtocol,
@@ -584,7 +578,7 @@ export const readerConfigurationPrompt = () => {
                 prompt: prompt_enableImgPreloading
             }
         }, {
-            title: prompt_imgPreloadingPolicy.message as string,
+            title: reader.page_preloading_strategy as string,
             description: currentSettings.reader_imgPreloadingStrategy,
             value: {
                 target: setting.reader_imgPreloadingStrategy,
