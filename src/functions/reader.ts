@@ -13,7 +13,7 @@ import { ImageStorage } from "./images.ts";
 import { Notify } from "./notify.ts";
 import ansi from "ansi-escapes";
 import { Net, RequestStatus } from "./net.ts";
-import { centerX, isAcceptedContentTypeImage } from "../utils.ts";
+import { centerX, debounce, getPercent, isAcceptedContentTypeImage, virtualWindow } from "../utils.ts";
 import type { LangIso } from "./lang.ts";
 import { UNITS } from "../types/enum.ts";
 import EventEmitter from "events";
@@ -478,4 +478,97 @@ export class RenderTraffic<T extends Object>{
             }, snapShot
         })
     }
+}
+
+interface CoverRenderImgDimension {
+  leftside: number,
+  rightside: number,
+  scaleFactor: number
+}
+
+export class CoverRenderer {
+  private pageController!: PagesControl
+  private renderCtl!: RenderTraffic<{}>
+  private header!: Headers
+  private renderDimension!: CoverRenderImgDimension
+  private wszchListener!: ()=>void
+  constructor(providerCustomHeaders?: Headers) {
+    this.pageController = new PagesControl()
+    this.renderCtl = new RenderTraffic(this.pageController)
+    this.header = providerCustomHeaders ? providerCustomHeaders : new Headers()
+    this.renderDimension = {leftside: 0, rightside: 0, scaleFactor: 1}
+    this.wszchListener = ()=>{
+      this.getRenderDimension()
+    }
+    process.on('SIGWINCH', this.wszchListener)
+  }
+  setCustomHeaders(header:Headers){
+    this.header = header
+  }
+  setPages(pageList: ChapterPage[]){
+    this.pageController.setPages(pageList)
+  }
+  setPageIndex(index: number){
+    this.pageController.setIndex(index)
+  }
+  getRenderDebounce(time: number){
+    const f  = this.getRederer()
+    return debounce(f, Math.max(time, 100))
+  }
+  free(){
+    this.pageController.free()
+  }
+  getRenderDimension(leftSideProportion: number = 70){
+    const c = process.stdout.columns
+    const r = process.stdout.rows
+    const wsc: CoverRenderImgDimension = {
+      leftside: c,
+      rightside: 0,
+      scaleFactor: 1
+    }
+    if(c >= 80){
+      const left = Math.floor(getPercent(c, leftSideProportion))
+      wsc.leftside = left,
+      wsc.rightside = c - left
+    }
+    if(r > 30){
+      wsc.scaleFactor = 1 - (getPercent(r, 80)/125)
+    }
+    this.renderDimension = wsc
+    return wsc
+  }
+  getRederer() {
+    return (choiceIndex: string) => {
+      if (this.renderDimension.rightside < 1) return
+      const pageIndex = parseInt(choiceIndex)
+      this.pageController.setIndex(pageIndex)
+      const wsz = virtualWindow({
+        rows: process.stdout.rows,
+        columns: this.renderDimension.rightside,
+        cellPxWidth: TerminalControl.wsz.w_cellPxWidth,
+        cellPxHeigth: TerminalControl.wsz.w_cellPxHeight,
+        position: { x: process.stdout.columns - this.renderDimension.rightside, y: 0 },
+      })
+      this.pageController.loadPage({
+        wsz: wsz,
+        imageFit: 'cover',
+        forceAscii: false,
+        maxImagePreloading: 3,
+        forceProtocol: 'default',
+        enableImgPreloading: true,
+        imgPreloadingStrategy: 'around',
+        position: { x: 'center', 'y': 'center' },
+        maxImgWidth: this.renderDimension.rightside,
+        scaleFactor: this.renderDimension.scaleFactor,
+      }, this.header)
+      .then( status => {
+        if (status) 
+          this.renderCtl.pushRenderRequest(pageIndex, {})
+      })
+      .catch( err => {
+          if (err instanceof Error) 
+            Notify.pushError(err)  
+      })
+    }
+  }
 }
