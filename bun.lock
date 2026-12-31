@@ -5,7 +5,7 @@
     "": {
       "name": "leer-capitulo-scrapper",
       "dependencies": {
-        "@alex_521/prompts": "0.3.1",
+        "@alex_521/prompts": "0.4.0",
         "ansi-escapes": "7.3.0",
         "archiver": "8.0.0",
         "axios": "1.22.0",
@@ -37,7 +37,7 @@
     },
   },
   "packages": {
-    "@alex_521/prompts": ["@alex_521/prompts@0.3.1", "", { "dependencies": { "kleur": "^4.0.1", "sisteransi": "^1.0.5" } }, "sha512-+EHEpuWL8WnBkKO1CVmWTyzq4BcRltX7fwhS+sxSuI8kmgOdg1YYjh56jZ+xomwhQJHIixTb/sBxrE83OFtyow=="],
+    "@alex_521/prompts": ["@alex_521/prompts@0.4.0", "", { "dependencies": { "kleur": "^4.0.1", "sisteransi": "^1.0.5" } }, "sha512-9TfHN6DwfO02pVSzMvZGH2vyV6OZhBtEaHe2qKMxGj0fBpTDfyJ/JJsdRPEzALZ/8/n28LD/CSR1mFbMcxBqgQ=="],
 
     "@ardatan/relay-compiler": ["@ardatan/relay-compiler@13.0.2", "", { "dependencies": { "@babel/runtime": "^8.0.0", "immutable": "^5.1.9", "invariant": "^2.2.4" }, "peerDependencies": { "graphql": "*" } }, "sha512-VFpv9UP820SiwDUPYtq7PmD3jifzZlevkQ26bhbSzFeruSTys0eHzQCZyKg+IhgmZzwPI9AFjPe26ABNjGeIKg=="],
 

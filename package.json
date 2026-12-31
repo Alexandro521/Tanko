@@ -53,7 +53,7 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@alex_521/prompts": "0.3.1",
+    "@alex_521/prompts": "0.4.0",
     "ansi-escapes": "7.3.0",
     "archiver": "8.0.0",
     "axios": "1.22.0",
