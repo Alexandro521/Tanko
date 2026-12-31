@@ -1,6 +1,5 @@
 import prompts, { type Choice, type PromptObject } from "@alex_521/prompts";
 import { Configuration } from "../functions/configuration.ts";
-
 import {
   accoutOptionsPrompt,
   accoutPrompt,
@@ -16,7 +15,6 @@ import {
 import { ConfigurationOptions, SignalsCodes } from "../types/enum.ts";
 import type {Settings, TrackerProps } from "../types/types.ts";
 import { providerManager } from "../functions/providers.ts";
-
 import chalk from "chalk";
 import { Notify } from "../functions/notify.ts";
 
@@ -25,7 +23,6 @@ export async function configurationTui() {
   const configuration = await Configuration.getInstance();
   let settings = configuration.settings;
   let whileStatus = true
-
   while (true) {
     const prompt = await prompts(configurationPrompt());
     if (!prompt.target || prompt.target === SignalsCodes.exit) {
