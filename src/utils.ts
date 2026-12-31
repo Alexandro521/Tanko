@@ -192,7 +192,7 @@ export async function makeDir(root: string, ...paths: string[]) {
   )
   return absolutePath
 }
-export function debounce<T>(func: Function, delay: number) {
+export function debounce<T>(func: Function, delay: number){
   let timeoutId: NodeJS.Timeout;
   return async function (...args: T[]) {
     if (timeoutId)
@@ -478,4 +478,8 @@ export function objectValidator<T extends Object>(template: T, object: T): boole
 
 export function minmax(value: number, min: number = Number.MIN_SAFE_INTEGER, max: number = Number.MAX_SAFE_INTEGER){
   return Math.max(min, Math.min(max, value))
+}
+
+export function getPercent(total: number, percent: number){
+  return (total * Math.max(0,percent)) / 100
 }
