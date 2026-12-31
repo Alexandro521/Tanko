@@ -33,11 +33,11 @@ import {
 import { ChapterSelect, type ChaperSelectOnSelectType } from "./components/chapterList.ts";
 import { Configuration } from "../functions/configuration.ts";
 import type { LanguageInterface, LanguageErrorMessages, LanguageLoadingStates, LanguageGenericsWords} from "../functions/lang.ts";
-import { timeSkipFormater, extractChapterSrcByLang, virtualWindow } from "../utils.ts";
+import { timeSkipFormater, extractChapterSrcByLang, virtualWindow, debounce } from "../utils.ts";
 import { Notify, NotifyType } from "../functions/notify.ts";
 import ansi from 'ansi-escapes'
 import chalk from "chalk";
-import { DOWNLOADS_DEFAULT_DIR, GLOBAL_STORAGE } from "../const.ts";
+import { GLOBAL_STORAGE } from "../const.ts";
 import type { ListRecord, ReadHistoryObject, UserlistsTable } from "../types/database.ts";
 import { UserLists } from "../functions/userlists.ts";
 import { dowloadProgress } from "./indicators.ts";
@@ -45,7 +45,7 @@ import  { type SqliteDB } from "../database/sqlite/sqlite.ts";
 import { TimeTracker } from "../trackers/local.ts";
 import supportsHyperlinks from "supports-hyperlinks";
 import { stdout } from "node:process";
-import { TerminalControl, PagesControl, RenderTraffic } from "../functions/reader.ts";
+import { CoverRenderer } from "../functions/reader.ts";
 
 let DB: SqliteDB; 
 const TIME_TRACKER = TimeTracker.getInstance()
@@ -314,13 +314,11 @@ async function sectionHistory(provider: MangaProvider) {
   }
 }
 async function sectionPopulars(server: MangaProvider) {
-  const pageController = new PagesControl()
-  const renderController = new RenderTraffic(pageController)
+  const coverRenderer = new CoverRenderer()
   try {
     LOADER.start(i18nLoadings.default_loading);
     const popularList = await server.getPopulars();
     LOADER.stop();
-
     if (!popularList || popularList.length < 0) {
       await prompts(voidPrompt(i18nErrors.no_results.msg));
       return;
@@ -328,67 +326,29 @@ async function sectionPopulars(server: MangaProvider) {
     const popularChoices = popularList.map( (popular, index): Choice => {0
       return {
         title: popular.title,
-        description: popular.description,// popular.chapters?.[0].title ?? undefined,
+        description: popular.description,
         value: String(index),
       };
     });
-    pageController.setPages(popularList.map((e, index): ChapterPage =>{
-      return {
-        page_index: index.toString(),
-        src: e.coverImage ? e.coverImage : 'https://i.imgur.com/j7e5qwY.jpeg'
-      }
-    }))
+    coverRenderer.setPages(popularList.map((e, i): ChapterPage=>({
+        page_index: i.toString(),
+        src: e.coverImage || 'https://i.imgur.com/vwceyg5.jpeg'
+      })
+    ))
+    coverRenderer.setCustomHeaders(CONF.conf_provider.provider.customHeaders)
+    const wsc = coverRenderer.getRenderDimension()
+    const coverRendererFn = coverRenderer.getRenderDebounce(300)
     let memoryChoicePosition = 0;
-    const providerCustomHeaders = CONF.conf_provider.provider.customHeaders
-
     while (true) {
-      const hasAvalibleRenderWidth = process.stdout.columns > 80
-      const popularSelect = await prompts(
-        popularSectionPrompt(popularChoices, memoryChoicePosition, (choiceIndex: string)=>{
-          const index = parseInt(choiceIndex)
-          const value = popularList[index]
-          const hasAvalibleRenderWidth = process.stdout.columns > 80
-          if (value && hasAvalibleRenderWidth) {
-            const avalibleWidth = stdout.columns - 60
-            const wsz = virtualWindow({
-              columns: avalibleWidth,
-              rows: stdout.rows,
-              position: { x: 60, y: 0 },
-              cellPxHeigth: TerminalControl.wsz.w_cellPxHeight,
-              cellPxWidth: TerminalControl.wsz.w_cellPxWidth,
-            })
-            pageController.setIndex(index)
-            pageController.loadPage({
-              enableImgPreloading: true,
-              imgPreloadingStrategy: 'around',
-              maxImagePreloading: 3,
-              imageFit: 'cover',
-              maxImgWidth: avalibleWidth,
-              forceProtocol: 'default',
-              position: {x: 'center', 'y': 'center'},
-              wsz: wsz,
-              forceAscii: false,
-              scaleFactor: 0.8
-            }, providerCustomHeaders)
-            .then((status)=>{
-              if(status){
-                renderController.pushRenderRequest(index, {})
-              }
-            })
-            .catch((err)=>{
-              if(err instanceof Error){
-                Notify.pushError(err)
-              }
-            })
-          }
-        },
-        {
-          width: hasAvalibleRenderWidth ? 60 : process.stdout.columns
-        }
-      ),
+      const sectionPrompt = popularSectionPrompt(
+        popularChoices,
+        memoryChoicePosition,
+        coverRendererFn,
+        {width: wsc.leftside}
       )
-      if (!popularSelect.target) break;
-      const targetIndex = parseInt(popularSelect.target)
+      const mangaSelect = await prompts(sectionPrompt)
+      if (!mangaSelect.target) break;
+      const targetIndex = parseInt(mangaSelect.target)
       const targetManga = popularList[targetIndex];
       memoryChoicePosition = targetIndex
       const onSelect: ChaperSelectOnSelectType = async (res) =>{
@@ -420,8 +380,8 @@ async function sectionPopulars(server: MangaProvider) {
   } catch (e) {
     pushError(e)
   }finally{
-    pageController.free()
-    stdout.write(ansi.clearViewport)
+    coverRenderer.free()
+    stdout.write(ansi.clearTerminal)
   }
 }
 async function sectionLastest(server: MangaProvider) {
