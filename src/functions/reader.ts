@@ -525,8 +525,10 @@ export class CoverRenderer {
   free(){
     this.pageController.free()
     this.renderCtl.setLock(true)
+    //patch for Rio terminal, Delete all placements visible on screen. kitty protocol
+    process.stdout.write('\x1b_Ga=d\x1b\\')
   }
-  getRenderDimension(leftSideProportion: number = 70){
+  getRenderDimension(leftSideProportion: number = 60){
     const c = process.stdout.columns
     const r = process.stdout.rows
     const wsc: CoverRenderImgDimension = {
@@ -534,8 +536,8 @@ export class CoverRenderer {
       rightside: 0,
       scaleFactor: 1
     }
-    if(c >= 80){
-      const left = Math.floor(getPercent(c, leftSideProportion))
+    if(c >= 70){
+      const left = Math.floor(getPercent(c,  c - 70 <= 10 ? 70 : leftSideProportion))
       wsc.leftside = left,
       wsc.rightside = c - left
     }
@@ -546,6 +548,8 @@ export class CoverRenderer {
     return wsc
   }
   fireRender(opts: { pageIndex?: number, forceReload?: boolean, invalidateCache?: boolean }) {
+    //patch for Rio terminal, Delete all placements visible on screen. kitty protocol
+    process.stdout.write('\x1b_Ga=d\x1b\\')
     if(this.renderDimension.rightside === 0) return
     const renderIndex = opts.pageIndex ? opts.pageIndex : this.pageController.index
     const wsz = virtualWindow({

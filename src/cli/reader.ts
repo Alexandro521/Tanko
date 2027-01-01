@@ -70,6 +70,8 @@ const LOADER = ora()
 
 export async function terminalReader(props: ReaderProps){
   return new Promise<void>(async (resolve) => {
+    //patch for Rio terminal, Delete all placements visible on screen. kitty protocol
+    process.stdout.write('\x1b_Ga=d\x1b\\')
     const CONFIGURATION = await Configuration.getInstance()
     const LOCAL_TRACKER = LocalTracker.getInstance()
     const TIME_TRACKER = TimeTracker.getInstance<{manga_id: string, pages_read: number}>()
@@ -113,7 +115,6 @@ export async function terminalReader(props: ReaderProps){
 
     const pagesController = new PagesControl();
     const chapterController = new ChapterControl(props.chapters, props.startIndex, props.lang, mangaProvider);
-
     const SIGWINCH_HANDLER = async () => {
       if(TerminalControl.isRaw){
         const gph = supportsTerminalGraphics.stdout
@@ -133,6 +134,8 @@ export async function terminalReader(props: ReaderProps){
       if(snapShot.chapterIndex === chapterIndex && snapShot.pageIndex === pageIndex){
         const flagDiff = ObjectDiff(CTL_FLAGS, snapShot.flags)
         if(flagDiff === 0 && snapShot.wsz.w_rows === stdout.rows && snapShot.wsz.w_colums === stdout.columns){
+          //patch for Rio terminal, Delete all placements visible on screen. kitty protocol
+          process.stdout.write('\x1b_Ga=d\x1b\\')
           pagesController.renderPage(pageIndex)
           trackerController()
         }
@@ -497,6 +500,8 @@ export async function terminalReader(props: ReaderProps){
       const keyEsc = key?.sequence === '\x1B'
 
       if ((keyctrl && keyName === 'c') || keyName === 'q' || keyEsc) {
+        //patch for Rio terminal, Delete all placements visible on screen. kitty protocol
+        process.stdout.write('\x1b_Ga=d\x1b\\')
         if(CONFIGURATION.settings.history_active) saveInHistory()
         /**
          * This code is a copy of the one already shown in the chapterLoader function,
