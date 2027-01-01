@@ -647,23 +647,21 @@ export const UserListPropmt = () => {
 
 export const UserListEntriesPrompt = (ulist: UserlistsTable) => {
     const entries = UserLists.getUserListEntries(ulist.id)
-    const choices = entries.map((e): Choice =>({
+    const choices = entries.map((e): Choice => ({
         title: e.title,
         description: e.alias,
         value: e
     }))
     choices.push({
-        title: chalk.magenta('> '+list.edit),
+        title: chalk.magenta('> ' + list.edit),
         value: SignalsCodes.list_conf
     })
-    if(choices.length > 1){
+    if (choices.length > 1) {
         const temp = choices[0]
-        choices[0] = choices[choices.length-1]
-        choices[choices.length-1] = temp
+        choices[0] = choices[choices.length - 1]
+        choices[choices.length - 1] = temp
     }
-    return SectionPrompt({
-        title: `${main_sections.my_list.title} > ${ulist.name}`,
-        choices})
+    return choices
 }
 export const addToUserListPrompt = async (mangainfo: MangaInfo) => {
     while(true){
