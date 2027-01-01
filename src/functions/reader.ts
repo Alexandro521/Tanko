@@ -17,7 +17,8 @@ import { centerX, debounce, getPercent, isAcceptedContentTypeImage, virtualWindo
 import type { LangIso } from "./lang.ts";
 import { UNITS } from "../types/enum.ts";
 import EventEmitter from "events";
-
+import { Configuration } from "./configuration.ts";
+const CONF = await Configuration.getInstance()
 export class PagesControl {
   private pages!: ChapterPage[];
   private currenPage!: ChapterPage;
@@ -561,7 +562,7 @@ export class CoverRenderer {
       imageFit: 'contain',
       forceAscii: false,
       maxImagePreloading: 3,
-      forceProtocol: 'default',
+      forceProtocol: CONF.settings.reader_forceImgProtocol,
       enableImgPreloading: true,
       imgPreloadingStrategy: 'around',
       position: { x: 'center', 'y': 'center' },
@@ -578,7 +579,7 @@ export class CoverRenderer {
   }
   getRederer() {
     return (choiceIndex: string) => {
-      if (this.renderDimension.rightside < 1) return
+      if (this.renderDimension.rightside < 1 || typeof choiceIndex !== 'string') return
       const pageIndex = parseInt(choiceIndex)
       this.pageController.setIndex(pageIndex)
       this.fireRender({pageIndex})
