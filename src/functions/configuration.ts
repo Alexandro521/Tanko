@@ -50,6 +50,7 @@ export class Configuration extends EventEmitter<ConfigurationEvents> {
     conf_session!: SessionConfiguration
 
     public settings: Settings = {
+        cover_renderer: true,
         reader_alternative_buffer: true,
         tanko_isFirstRun: true,
         languageISO: 'en',

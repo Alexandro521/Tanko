@@ -166,6 +166,7 @@ export declare class TrackerIntegration {
 export interface Settings {
     /* Application */
     tanko_isFirstRun: Boolean,
+    cover_renderer: boolean
     /* Search */
     search_deepSearch: boolean,
     /* Manga Provider */
