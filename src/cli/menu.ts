@@ -116,6 +116,7 @@ export async function main() {
 }
 
 async function sectionSearch(server: MangaProvider) {
+    const coverRenderer = new CoverRenderer()
   try {
     while (true) {
       const search = await prompts(searchPrompt());
@@ -131,13 +132,22 @@ async function sectionSearch(server: MangaProvider) {
         LOADER.stop();
 
       let memoizedLastChoice = 0;
-
       const choices = results.map((result, i): Choice => ({ 
         title: result.title, 
         value: String(i) 
         }),
       );
-
+      coverRenderer.setPages(results.map((e, i): ChapterPage => ({
+        page_index: i.toString(),
+        src: e.coverImage || 'https://i.imgur.com/vwceyg5.jpeg'
+      })
+      ))
+      const wsc = coverRenderer.getRenderDimension()
+      coverRenderer.setCustomHeaders(CONF.conf_provider.provider.customHeaders)
+      const coverRendererFn = coverRenderer.getRenderDebounce(300)
+      let g = debounce<SectionPromptProps>(() => {
+        coverRenderer.fireRender({ invalidateCache: true })
+      }, 200)
       while (true) {
         const targetIndex = await prompts(
           SectionPrompt({
@@ -145,7 +155,16 @@ async function sectionSearch(server: MangaProvider) {
             choices: choices,
             hint: `mangas: ${choices.length}`,
             choiceIndex: memoizedLastChoice,
-            type: 'autocomplete'
+            type: 'autocomplete',
+            ...(CONF.settings.cover_renderer ? {
+              onMove: coverRendererFn,
+              onWINCH() {
+                const wsc = coverRenderer.getRenderDimension()
+                this.wsz!.width = wsc.leftside
+                g()
+              },
+              wsz: { width: wsc.leftside }
+            } : {})
           })
         );
         if (!targetIndex?.target) {
@@ -158,6 +177,8 @@ async function sectionSearch(server: MangaProvider) {
     }
   } catch (e) {
     pushError(e)
+  }finally{
+    coverRenderer.free()
   }
 }
 async function sectionChapterList(provider: MangaProvider, mangaInfo: MangaInfo, memoizedChapters: Chapter[] | undefined = undefined) {
@@ -218,6 +239,7 @@ async function sectionHistory(provider: MangaProvider) {
   const { settings } = CONF
   const historyGroupByManga = settings.history_groupByManga
   let memoryChoicePosition = 0;
+    const coverRenderer = new CoverRenderer()
   try {
     while (true) {
       const readHistory = DB.getReadHistory()
@@ -246,14 +268,34 @@ async function sectionHistory(provider: MangaProvider) {
             value: String(i)
           })
         )
+      coverRenderer.setPages(historyList.map((_e, i): ChapterPage => ({
+        page_index: i.toString(),
+        src: 'https://i.imgur.com/vwceyg5.jpeg' //TODO: cover image
+      })
+      ))
+      const wsc = coverRenderer.getRenderDimension()
+      coverRenderer.setCustomHeaders(CONF.conf_provider.provider.customHeaders)
+      const coverRendererFn = coverRenderer.getRenderDebounce(300)
+      let g = debounce<SectionPromptProps>(() => {
+        coverRenderer.fireRender({ invalidateCache: true })
+      }, 200)
       const historySelect = await prompts(
         SectionPrompt({
           title: i18nLanguage.main_sections.history.title,
           hint: `mangas: ${choices.length}`,
           choiceIndex: memoryChoicePosition,
           choices,
-          type: 'autocomplete'
-        })
+          type: 'autocomplete',
+          ...(CONF.settings.cover_renderer ? {
+            onMove: coverRendererFn,
+            onWINCH() {
+              const wsc = coverRenderer.getRenderDimension()
+              this.wsz!.width = wsc.leftside
+              g()
+            },
+            wsz: { width: wsc.leftside }
+          } : {})
+        }),
       );
       if (!historySelect.target) break
       const targetIndex = parseInt(historySelect.target)
@@ -322,6 +364,8 @@ async function sectionHistory(provider: MangaProvider) {
     }
   } catch (e) {
     pushError(e)
+  }finally{
+    coverRenderer.free()
   }
 }
 async function sectionPopulars(server: MangaProvider) {
@@ -349,13 +393,14 @@ async function sectionPopulars(server: MangaProvider) {
         src: e.coverImage || 'https://i.imgur.com/vwceyg5.jpeg'
       })
     ))
-    coverRenderer.setCustomHeaders(CONF.conf_provider.provider.customHeaders)
     const wsc = coverRenderer.getRenderDimension()
+    coverRenderer.setCustomHeaders(CONF.conf_provider.provider.customHeaders)
     const coverRendererFn = coverRenderer.getRenderDebounce(300)
-    let memoryChoicePosition = 0;
     let g = debounce<SectionPromptProps>(() => {
       coverRenderer.fireRender({invalidateCache: true})
     }, 200)
+
+    let memoryChoicePosition = 0;
     while (true) {
       const sectionPrompt = SectionPrompt({
         title: i18nLanguage.main_sections.popular.title,
@@ -363,14 +408,15 @@ async function sectionPopulars(server: MangaProvider) {
         hint: `mangas: ${popularChoices.length}`,
         choiceIndex: memoryChoicePosition,
         type: 'autocomplete',
+        ...( CONF.settings.cover_renderer ? {
         onMove: coverRendererFn,
         onWINCH(){
           const wsc = coverRenderer.getRenderDimension()
           this.wsz!.width = wsc.leftside
-          Notify.pushMessage(wsc.rightside.toString(),'', 'message', this.wsz!.width -1 || 0)
           g()
         },
         wsz: {width: wsc.leftside}
+        } : {})
       })
       const mangaSelect = await prompts(sectionPrompt)
       if (!mangaSelect.target) break;
@@ -411,6 +457,7 @@ async function sectionPopulars(server: MangaProvider) {
   }
 }
 async function sectionLastest(server: MangaProvider) {
+  const coverRenderer = new CoverRenderer()
   try {
     LOADER.start(i18nLoadings.default_loading);
     const mangaList = await server.getLastMangas();
@@ -422,18 +469,42 @@ async function sectionLastest(server: MangaProvider) {
     const choices = mangaList.map((e, index): Choice => {
       return {
         title: e.title,
-        description: e.description,
+        description: e.description?.slice(0, Math.min(
+          e.description.length,
+          150
+        )),
         value: String(index),
       };
     });
     let memoryChoicePositionLastMangas = 0;
+    coverRenderer.setPages(mangaList.map((e, i): ChapterPage => ({
+      page_index: i.toString(),
+      src: e.coverImage || 'https://i.imgur.com/vwceyg5.jpeg'
+    })
+    ))
+    const wsc = coverRenderer.getRenderDimension()
+    coverRenderer.setCustomHeaders(CONF.conf_provider.provider.customHeaders)
+    const coverRendererFn = coverRenderer.getRenderDebounce(300)
+    let g = debounce<SectionPromptProps>(() => {
+      coverRenderer.fireRender({ invalidateCache: true })
+    }, 200)
     while (true) {
       const mangaIndex = await prompts(
         SectionPrompt({
           title: i18nLanguage.main_sections.recent.title, 
-          choices, hint: `mangas: ${choices.length}`, 
+          choices, 
+          hint: `mangas: ${choices.length}`, 
           choiceIndex: memoryChoicePositionLastMangas,
-          type: 'autocomplete'
+          type: 'autocomplete',
+          ...(CONF.settings.cover_renderer ? {
+            onMove: coverRendererFn,
+            onWINCH() {
+              const wsc = coverRenderer.getRenderDimension()
+              this.wsz!.width = wsc.leftside
+              g()
+            },
+            wsz: { width: wsc.leftside }
+          } : {})
         })
       )
       if (!mangaIndex.target) {
@@ -465,6 +536,8 @@ async function sectionLastest(server: MangaProvider) {
     }
   } catch (e) {
     pushError(e)
+  }finally{
+    coverRenderer.free()
   }
 }
 export async function downloadSection(mangaInfo: MangaInfo, chapterList: Chapter[], index: number, lang: Translations, server: MangaProvider, basePath?: string) {
@@ -551,11 +624,38 @@ async function userListSection() {
 }
 
 async function displayUserList(list: UserlistsTable) {
+    const coverRenderer = new CoverRenderer()
+  try{
   let mainLoop = true
   const history = DB.getReadHistory()
+  const entries = DB.getUserListEntries(list.id)
+  coverRenderer.setPages(entries.map((_e, i): ChapterPage => ({
+      page_index: i.toString(),
+      src: 'https://i.imgur.com/vwceyg5.jpeg' //TODO: img cover
+    })
+    ))
+    const wsc = coverRenderer.getRenderDimension()
+    coverRenderer.setCustomHeaders(CONF.conf_provider.provider.customHeaders)
+    const coverRendererFn = coverRenderer.getRenderDebounce(300)
+    let g = debounce<SectionPromptProps>(() => {
+      coverRenderer.fireRender({ invalidateCache: true })
+    }, 200)
   while (mainLoop) {
-    const entriesPropmt = await prompts(UserListEntriesPrompt(list))
-
+    const entriesPrompt = SectionPrompt({
+        title: `${i18nLanguage.main_sections.my_list.title} > ${list.name}`,
+        choices: UserListEntriesPrompt(list),
+        type: 'autocomplete',
+      ...(CONF.settings.cover_renderer ? {
+        onMove: coverRendererFn,
+        onWINCH() {
+          const wsc = coverRenderer.getRenderDimension()
+          this.wsz!.width = wsc.leftside
+          g()
+        },
+        wsz: { width: wsc.leftside }
+      } : {})
+    })
+    const entriesPropmt = await prompts(entriesPrompt)
     if (
       !entriesPropmt.target || 
       entriesPropmt.target === SignalsCodes.exit
@@ -625,7 +725,6 @@ async function displayUserList(list: UserlistsTable) {
           }
           case SignalsCodes.get_chapters_list: {
             try{
-
               const mangaInfo = historyIndex > -1 ? history[historyIndex].manga_provider :  DB.getMangaInfoById(target.manga_id)?.provider
               if (mangaInfo && await loadProviderByName(mangaInfo as ServerName)) {
               await sectionChapterList(
@@ -641,4 +740,10 @@ async function displayUserList(list: UserlistsTable) {
         }
       }
   }
+}catch(err){
+  if(err instanceof Error)
+    Notify.pushError(err)
+}finally{
+  coverRenderer.free()
+}
 }
